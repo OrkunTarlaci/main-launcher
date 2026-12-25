@@ -71,7 +71,7 @@ class Updater(private val app: App) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w("Sade", "Güncelleme denetlenemedi", e)
+                Log.w("MainLauncher", "Güncelleme denetlenemedi", e)
                 if (quiet) UpdateState.Idle else UpdateState.Failed("GitHub'a ulaşılamadı. İnternet bağlantını kontrol et.")
             }
         }
@@ -93,7 +93,7 @@ class Updater(private val app: App) {
             } catch (e: Rejected) {
                 state.value = UpdateState.Failed(e.message!!)
             } catch (e: Exception) {
-                Log.w("Sade", "Güncelleme indirilemedi", e)
+                Log.w("MainLauncher", "Güncelleme indirilemedi", e)
                 state.value = UpdateState.Failed("İndirme tamamlanamadı. Tekrar dene.")
             }
         }
@@ -106,7 +106,7 @@ class Updater(private val app: App) {
     private fun connect(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000
         readTimeout = 30_000
-        setRequestProperty("User-Agent", "Sade-Launcher")
+        setRequestProperty("User-Agent", "Main-Launcher")
     }
 
     private fun latest(): Release? {
@@ -183,7 +183,7 @@ class Updater(private val app: App) {
         }
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
-            session.openWrite("sade.apk", 0, file.length()).use { out ->
+            session.openWrite("base.apk", 0, file.length()).use { out ->
                 file.inputStream().use { it.copyTo(out) }
                 session.fsync(out)
             }
@@ -210,7 +210,7 @@ class InstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> updater.installFinished(null)
             PackageInstaller.STATUS_FAILURE_ABORTED -> updater.installFinished("Kurulum iptal edildi.")
             else -> {
-                Log.w("Sade", "Kurulum başarısız: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                Log.w("MainLauncher", "Kurulum başarısız: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 updater.installFinished("Kurulum tamamlanamadı.")
             }
         }

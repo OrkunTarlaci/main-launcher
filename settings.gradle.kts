@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Sade"
+rootProject.name = "MainLauncher"
 include(":app")

@@ -1,4 +1,4 @@
-# Sade Launcher: tasarım
+# Main Launcher: tasarım
 
 **Amaç:** POCO X7 Pro (Android 17, HyperOS 4, 1220x2712, üç tuşlu gezinme) için hafif, sade, widget desteği güçlü bir ana ekran. Kullanıcı sistem arayüzünden sıkıldı; referans görseldeki beş ekranı birebir istiyor.
 

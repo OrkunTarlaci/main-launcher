@@ -126,7 +126,7 @@ class Apps(private val app: App) {
 }
 
 fun Context.fail(message: String, cause: Throwable? = null) {
-    Log.w("Sade", message, cause)
+    Log.w("MainLauncher", message, cause)
     Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 }
 

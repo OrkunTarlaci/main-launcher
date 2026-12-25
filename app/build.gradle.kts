@@ -18,9 +18,9 @@ android {
         applicationId = "io.github.orkuntarlaci.sade"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
-        buildConfigField("String", "REPO", "\"${providers.gradleProperty("sade.repo").get()}\"")
+        versionCode = 2
+        versionName = "0.1.1"
+        buildConfigField("String", "REPO", "\"${providers.gradleProperty("launcher.repo").get()}\"")
     }
 
     signingConfigs {

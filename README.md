@@ -1,4 +1,4 @@
-# Sade Launcher
+# Main Launcher
 
 Android 12 ve üzeri için hafif bir ana ekran. POCO X7 Pro (HyperOS 4, Android 17) için yazıldı.
 

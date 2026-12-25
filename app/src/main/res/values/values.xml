@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sade</string>
+    <string name="app_name">Main Launcher</string>
     <color name="icon_background">#0B1B33</color>
     <style name="Sade" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>

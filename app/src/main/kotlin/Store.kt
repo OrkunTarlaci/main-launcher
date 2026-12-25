@@ -92,7 +92,7 @@ class Store<T>(
     private val state = MutableStateFlow(
         prefs.getString(key, null)?.let { text ->
             runCatching { json.decodeFromString(serializer, text) }
-                .onFailure { Log.w("Sade", "$key okunamadı, varsayılan kullanılıyor", it) }
+                .onFailure { Log.w("MainLauncher", "$key okunamadı, varsayılan kullanılıyor", it) }
                 .getOrNull()
         } ?: default,
     )

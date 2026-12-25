@@ -16,7 +16,7 @@ if (-not (Test-Path $apk)) { throw "İmzalı APK yok. ~\.android\sade-release.pr
 
 git push
 if ($LASTEXITCODE -ne 0) { throw "Kod GitHub'a gönderilemedi" }
-$hedef = "app\build\sade-$surum.apk"
+$hedef = "app\build\main-launcher-$surum.apk"
 Copy-Item $apk $hedef -Force
-gh release create "v$surum" $hedef --title "Sade $surum" --notes $Notlar
+gh release create "v$surum" $hedef --title "Main Launcher $surum" --notes $Notlar
 if ($LASTEXITCODE -ne 0) { throw "Sürüm yayınlanamadı" }
