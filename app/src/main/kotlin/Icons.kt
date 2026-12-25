@@ -31,7 +31,7 @@ class Icons(private val app: App) {
     private fun id(entry: AppEntry, shape: IconShape) = "${entry.key}|$shape|${pixels()}"
 
     /** Tek boyut saklanır: sütun ve liste aynı bitmap'i kullanır. */
-    private fun pixels() = (maxOf(app.settings.value.iconSize, app.settings.value.dockIcon) * density.density).toInt()
+    private fun pixels() = (app.settings.value.run { maxOf(iconSize, dockIcon, topIcon) } * density.density).toInt()
 
     fun peek(entry: AppEntry, shape: IconShape): ImageBitmap? = cache.get(id(entry, shape))
 

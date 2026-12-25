@@ -138,7 +138,7 @@ fun TopPanel(state: HomeState, byKey: Map<String, AppEntry>, addWidget: () -> Un
                 if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 state.popup = Popup.TopMenu
             })
-        }.padding(horizontal = 8.dp, vertical = 4.dp),
+        }.padding(start = 11.dp, end = 11.dp, top = 11.dp, bottom = 4.dp),
     ) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Button("Uygulama ekle") { state.popup = Popup.AddToTop }

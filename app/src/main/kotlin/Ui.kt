@@ -141,7 +141,7 @@ fun IconButton(icon: ImageVector, description: String, modifier: Modifier = Modi
 fun rememberIcon(entry: AppEntry): ImageBitmap? {
     val icons = LocalContext.current.app.icons
     val s = LocalSettings.current
-    val size = maxOf(s.iconSize, s.dockIcon)
+    val size = maxOf(s.iconSize, s.dockIcon, s.topIcon)
     val start = remember(entry, s.iconShape, size) { icons.peek(entry, s.iconShape) }
     val bitmap by produceState(start, entry, s.iconShape, size) {
         value = start ?: icons.load(entry, s.iconShape)

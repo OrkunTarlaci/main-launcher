@@ -102,7 +102,7 @@ fun FreeGrid(
         WidgetGrid(state, items, cell, Modifier.zIndex(if (state.editing != null) 1f else 0f))
         // Sık dizilince ikon, adıyla birlikte hücresine sığacak kadar küçülür.
         val icon = if (area == Area.HOME) null
-        else minOf(s.iconSize.dp, cell.width * APP_CELLS - 8.dp, cell.height * APP_CELLS - if (s.labels) 32.dp else 10.dp).coerceAtLeast(24.dp)
+        else minOf(s.topIcon.dp, cell.width * APP_CELLS - 8.dp, cell.height * APP_CELLS - if (s.labels) 32.dp else 10.dp).coerceAtLeast(24.dp)
         items.filter { it.app != null }.forEach { i ->
             val item = remember(i.app, byKey, s.folders) { resolve(listOf(i.app!!), byKey, s.folders).firstOrNull() }
             if (item != null && !(state.drag?.from == place && state.drag?.item?.key == i.app)) Box(

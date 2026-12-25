@@ -95,6 +95,7 @@ data class Settings(
     val folders: List<Folder> = emptyList(),
     val topColumns: Int = 4,
     val topRows: Int = 8,
+    val topIcon: Int = 52,
 )
 
 fun Settings.without(key: String) = copy(dock = dock?.minus(key), side = side?.minus(key))

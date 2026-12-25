@@ -81,7 +81,7 @@ fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area)
                         close()
                         addWidget(Area.TOP)
                     }
-                    MenuRow(Rounded.GridView, "Sütun ve satır sayısı") { state.popup = Popup.TopGrid }
+                    MenuRow(Rounded.GridView, "Sütun, satır ve ikon boyutu") { state.popup = Popup.TopGrid }
                 }
                 Popup.HomeMenu -> HomeMenu(state, addWidget, perform)
                 Popup.ClockMenu -> ClockSizes()
@@ -305,6 +305,7 @@ fun TopGridRows() {
     }
     StepRow("Sütun sayısı", s.topColumns, 3..7) { set(it, s.topRows) }
     StepRow("Satır sayısı", s.topRows, 4..10) { set(s.topColumns, it) }
+    StepRow("İkon boyutu", s.topIcon, 36..64, 4) { v -> app.settings.update { it.copy(topIcon = v) } }
     ActionRow("Uygulamaları baştan diz", "Aradaki boşlukları kapatır") { app.widgets.tidyTop() }
 }
 
