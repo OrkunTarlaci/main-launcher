@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons.Rounded
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Add
@@ -58,7 +59,7 @@ fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area)
     LaunchedEffect(popup) { focus.clearFocus() }
     Box(
         // Saat ayarlanırken arkadaki değişiklik görünsün.
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (popup == Popup.ClockMenu) 0f else 0.6f))
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (popup == Popup.ClockMenu || popup == Popup.TopGrid) 0f else 0.6f))
             .semantics { onClick("Menüyü kapat") { close(); true } }
             .pointerInput(Unit) { detectTapGestures { close() } }
             .navigationBarsPadding().padding(12.dp),
@@ -80,9 +81,11 @@ fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area)
                         close()
                         addWidget(Area.TOP)
                     }
+                    MenuRow(Rounded.GridView, "Sütun ve satır sayısı") { state.popup = Popup.TopGrid }
                 }
                 Popup.HomeMenu -> HomeMenu(state, addWidget, perform)
                 Popup.ClockMenu -> ClockSizes()
+                Popup.TopGrid -> TopGridRows()
             }
         }
     }
@@ -290,6 +293,19 @@ private fun HomeMenu(state: HomeState, addWidget: (Area) -> Unit, perform: (Acti
         close()
         perform(Action.SETTINGS)
     }
+}
+
+/** Üst panelde ve ayarlarda aynı satırlar. */
+@Composable
+fun TopGridRows() {
+    val app = LocalContext.current.app
+    val s = LocalSettings.current
+    fun set(columns: Int, rows: Int) {
+        if (!app.widgets.topGrid(columns, rows)) app.tell("Paneldekiler bu düzene sığmıyor")
+    }
+    StepRow("Sütun sayısı", s.topColumns, 3..7) { set(it, s.topRows) }
+    StepRow("Satır sayısı", s.topRows, 4..10) { set(s.topColumns, it) }
+    ActionRow("Uygulamaları baştan diz", "Aradaki boşlukları kapatır") { app.widgets.tidyTop() }
 }
 
 /** Ana ekranda ve ayarlarda aynı satırlar. */

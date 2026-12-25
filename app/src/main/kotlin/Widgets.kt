@@ -33,8 +33,8 @@ class Widgets(private val app: App) {
     var homeRows = 36
     var homeCell = 11.7f
     var pageCell = 14.3f
-    var topRows = 48
-    var topCell = 14.3f
+    var topCellWidth = 14.3f
+    var topCellHeight = 14.3f
 
     val host = object : AppWidgetHost(app, 1024) {
         override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo?): AppWidgetHostView = WidgetView(context)
@@ -56,8 +56,22 @@ class Widgets(private val app: App) {
         val present = app.widgetItems.value.filter { i ->
             i.app == null || apps.any { it.key == i.app } || folders.any { FOLDER_PREFIX + it.id == i.app }
         }
-        return settle(settle(present, HOME_COLUMNS, homeRows), PAGE_COLUMNS, topRows, Area.TOP)
+        val s = app.settings.value
+        return settle(settle(present, HOME_COLUMNS, homeRows), s.topColumns * APP_CELLS, s.topRows * APP_CELLS, Area.TOP, APP_CELLS)
     }
+
+    /** Üst panelin sütun ve satır sayısı. Paneldekiler sığmıyorsa değiştirmez, false döner. */
+    fun topGrid(columns: Int, rows: Int): Boolean {
+        val old = app.settings.value
+        app.settings.update { it.copy(topColumns = columns, topRows = rows) }
+        val top = live().filter { it.area == Area.TOP }
+        if (top.all { fits(it, top, columns * APP_CELLS, rows * APP_CELLS) }) return true
+        app.settings.update { it.copy(topColumns = old.topColumns, topRows = old.topRows) }
+        return false
+    }
+
+    /** Üst paneldeki uygulamaları boşluksuz, baştan dizer. */
+    fun tidyTop(): Boolean = save(tidy(live(), columnsOf(Area.TOP), rowsOf(Area.TOP)!!, Area.TOP, APP_CELLS)?.filter { it.area == Area.TOP })
 
     fun newAppId() = minOf(0, app.widgetItems.value.minOfOrNull { it.id } ?: 0) - 1
 
@@ -65,23 +79,27 @@ class Widgets(private val app: App) {
 
     fun rowsOf(area: Area) = when (area) {
         Area.HOME -> homeRows
-        Area.TOP -> topRows
+        Area.TOP -> app.settings.value.topRows * APP_CELLS
         Area.PAGE -> null
     }
-    fun columnsOf(area: Area) = if (area == Area.HOME) HOME_COLUMNS else PAGE_COLUMNS
+    fun columnsOf(area: Area) = when (area) {
+        Area.HOME -> HOME_COLUMNS
+        Area.TOP -> app.settings.value.topColumns * APP_CELLS
+        Area.PAGE -> PAGE_COLUMNS
+    }
 
     /** Widget'ın istediği boy, hücre olarak. */
     fun sized(id: Int, info: AppWidgetProviderInfo, area: Area): WidgetItem {
         val density = app.resources.displayMetrics.density
-        val cell = when (area) {
-            Area.HOME -> homeCell
-            Area.TOP -> topCell
-            Area.PAGE -> pageCell
-        } * density
+        val (width, height) = when (area) {
+            Area.HOME -> homeCell to homeCell
+            Area.TOP -> topCellWidth to topCellHeight
+            Area.PAGE -> pageCell to pageCell
+        }
         // Hücrenin kendi kenar boşluğu widget'ın istediği yerden yemesin.
         val gap = 2 * WIDGET_GAP * density
-        fun cells(min: Int) = ceil((min + gap) / cell).toInt().coerceAtLeast(2 * MIN_CELLS)
-        return WidgetItem(id, area, 0, 0, cells(info.minWidth), cells(info.minHeight))
+        fun cells(min: Int, cell: Float) = ceil((min + gap) / (cell * density)).toInt().coerceAtLeast(2 * MIN_CELLS)
+        return WidgetItem(id, area, 0, 0, cells(info.minWidth, width), cells(info.minHeight, height))
     }
 
     fun label(id: Int): String = info(id)?.loadLabel(app.packageManager) ?: "Kullanılamıyor"

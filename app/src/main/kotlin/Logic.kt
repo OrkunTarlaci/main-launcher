@@ -169,12 +169,28 @@ fun resized(from: WidgetItem, to: WidgetItem, all: List<WidgetItem>, cols: Int, 
  * uygulamanın eski yeri dolmuşsa onu da kaydırır.
  * Kayda yazılmaz, yer açılınca herkes eski yerine döner.
  */
-fun settle(items: List<WidgetItem>, cols: Int, rows: Int, area: Area = Area.HOME): List<WidgetItem> {
+fun settle(items: List<WidgetItem>, cols: Int, rows: Int, area: Area = Area.HOME, step: Int = 1): List<WidgetItem> {
     val out = items.toMutableList()
     for (i in out.indices) {
         val item = out[i]
         if (item.area != area || fits(item, out.take(i), cols, rows)) continue
-        nearestFree(item.copy(h = item.h.coerceAtMost(rows)), out, cols, rows)?.let { out[i] = it }
+        val wanted = item.copy(w = item.w.coerceAtMost(cols), h = item.h.coerceAtMost(rows))
+        // [step] uygulamaları sütun ve satırlara hizalı tutar.
+        val spot = (if (item.app != null && step > 1) nearestFree(wanted, out, cols, rows, step) else null) ?: nearestFree(wanted, out, cols, rows)
+        if (spot != null) out[i] = spot
+    }
+    return out
+}
+
+/** Uygulamaları okuma sırasıyla baştan dizer, widget'lar yerinde kalır. Yer yetmezse null. */
+fun tidy(items: List<WidgetItem>, cols: Int, rows: Int, area: Area, step: Int): List<WidgetItem>? {
+    val (apps, rest) = items.partition { it.area == area && it.app != null }
+    val out = rest.toMutableList()
+    apps.sortedWith(compareBy({ it.y }, { it.x })).forEach { i ->
+        val start = i.copy(x = 0, y = 0)
+        out += (0..rows - i.h step step).firstNotNullOfOrNull { y ->
+            (0..cols - i.w step step).map { x -> i.copy(x = x, y = y) }.firstOrNull { fits(it, out, cols, rows) }
+        } ?: firstFree(start, out, cols, rows) ?: return null
     }
     return out
 }

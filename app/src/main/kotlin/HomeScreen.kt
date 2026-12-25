@@ -395,15 +395,15 @@ private fun launchOptions(view: View, r: Rect?, speed: Speed): Bundle = when {
     else -> ActivityOptions.makeClipRevealAnimation(view, r.left, r.top, r.width(), r.height())
 }.toBundle()
 
-/** Izgaralarda ikon + ad. */
+/** Izgaralarda ikon + ad. [icon] verilirse hücre dardır, kenar boşluğu da azalır. */
 @Composable
-fun Tile(state: HomeState, item: Item?, modifier: Modifier = Modifier, from: Place = Place.LIST) {
+fun Tile(state: HomeState, item: Item?, modifier: Modifier = Modifier, from: Place = Place.LIST, icon: Dp? = null) {
     val s = LocalSettings.current
     if (item == null) return Box(modifier.fillMaxWidth().padding(top = 8.dp), Alignment.Center) { Gap(Modifier.size(s.iconSize.dp)) }
     if (item is Item.Live) return LiveCell(state, item, modifier.fillMaxWidth().padding(top = 8.dp).height(LIVE_HEIGHT.dp), from)
     Tappable(state, item, modifier.fillMaxWidth(), from) {
-        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ItemIcon(item, s.iconSize.dp)
+        Column(Modifier.padding(vertical = if (icon == null) 8.dp else 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            ItemIcon(item, icon ?: s.iconSize.dp)
             if (s.labels) {
                 Spacer(Modifier.height(5.dp))
                 Label(item.title, Modifier.padding(horizontal = 4.dp), size = 12, lines = 1, align = TextAlign.Center)

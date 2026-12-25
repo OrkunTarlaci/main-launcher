@@ -93,6 +93,8 @@ data class Settings(
     /** [MenuItem] adları. null: kullanıcı menüye dokunmadı. */
     val menu: List<String>? = null,
     val folders: List<Folder> = emptyList(),
+    val topColumns: Int = 4,
+    val topRows: Int = 8,
 )
 
 fun Settings.without(key: String) = copy(dock = dock?.minus(key), side = side?.minus(key))

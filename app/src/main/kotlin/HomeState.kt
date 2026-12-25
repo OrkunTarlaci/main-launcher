@@ -53,6 +53,7 @@ sealed interface Popup {
     data class FolderView(val id: String) : Popup
     data object AddToTop : Popup
     data object TopMenu : Popup
+    data object TopGrid : Popup
     data object HomeMenu : Popup
     data object ClockMenu : Popup
 }

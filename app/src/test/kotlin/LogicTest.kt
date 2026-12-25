@@ -159,4 +159,15 @@ class LogicTest {
         assertEquals(listOf(MenuItem.INFO, MenuItem.TOP), menuOf(listOf("INFO", "eski", "TOP", "INFO")))
         assertEquals(emptyList<MenuItem>(), menuOf(emptyList()))
     }
+
+    @Test fun ustPanelSutunuDegisinceHizaliKalir() {
+        fun app(id: Int, x: Int, y: Int) = w(id, x, y, 6, 6, Area.TOP).copy(app = "a$id")
+        val all = (0 until 8).map { app(-it - 1, it % 4 * 6, it / 4 * 6) }
+        val three = settle(all, 18, 24, Area.TOP, 6)
+        assertTrue(three.all { fits(it, three, 18, 24) && it.x % 6 == 0 && it.y % 6 == 0 })
+        assertEquals("genişleyince herkes yerinde", all, settle(all, 30, 24, Area.TOP, 6))
+        val five = tidy(all, 30, 24, Area.TOP, 6)!!
+        assertEquals(listOf(0 to 0, 6 to 0, 12 to 0, 18 to 0, 24 to 0, 0 to 6, 6 to 6, 12 to 6), five.map { it.x to it.y })
+        assertEquals("yer yetmezse dokunma", null, tidy(all, 18, 12, Area.TOP, 6))
+    }
 }

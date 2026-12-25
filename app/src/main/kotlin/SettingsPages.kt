@@ -54,6 +54,7 @@ fun PageContent(page: Page) {
             Band("Uygulamalar")
             ItemsEditor(s.dock.orEmpty()) { f -> store.update { it.copy(dock = f(it.dock.orEmpty())) } }
         }
+        Page.TOP -> TopGridRows()
         Page.LIST -> {
             StepRow("Sütun sayısı", s.listColumns, 3..6) { v -> store.update { it.copy(listColumns = v) } }
             SwitchRow("Harf çubuğu", s.listLetters) { v -> store.update { it.copy(listLetters = v) } }
