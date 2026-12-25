@@ -1,6 +1,8 @@
 package io.github.orkuntarlaci.sade
 
 import android.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
@@ -60,6 +63,7 @@ enum class Page(val title: String, val icon: ImageVector) {
     DESKTOP("Masaüstü", Rounded.Wallpaper),
     LOOK("Görünüm", Rounded.Palette),
     DOTS("Bildirimler", Rounded.Notifications),
+    MENU("Uygulama Menüsü", Rounded.MoreVert),
     FOLDERS("Klasör", Rounded.Folder),
     GESTURES("Hareketler", Rounded.Gesture),
     MOTION("Davranış & Animasyonlar", Rounded.Smartphone),
@@ -69,7 +73,7 @@ enum class Page(val title: String, val icon: ImageVector) {
 
 private val groups = listOf(
     "Ekran" to listOf(Page.HOME, Page.DOCK, Page.LIST, Page.SEARCH, Page.DESKTOP),
-    "Kişiselleştirme" to listOf(Page.LOOK, Page.DOTS, Page.FOLDERS, Page.GESTURES, Page.MOTION),
+    "Kişiselleştirme" to listOf(Page.LOOK, Page.DOTS, Page.MENU, Page.FOLDERS, Page.GESTURES, Page.MOTION),
     "Diğer" to listOf(Page.SIDE, Page.UPDATE),
 )
 
@@ -77,15 +81,33 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
-        setContent { SadeTheme { SettingsRoot() } }
+        asked = pageOf(intent)
+        setContent { SadeTheme { SettingsRoot(asked) { asked = null } } }
     }
+
+    // Ayarlar zaten açıkken istenen sayfaya geçilebilsin.
+    private var asked by mutableStateOf<Page?>(null)
+    private fun pageOf(intent: Intent) = intent.getStringExtra(EXTRA_PAGE)?.let { name -> Page.entries.find { it.name == name } }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        asked = pageOf(intent)
+    }
+
+    companion object { const val EXTRA_PAGE = "page" }
 }
 
 @Composable
-private fun SettingsRoot() {
+private fun SettingsRoot(asked: Page?, shown: () -> Unit) {
     val context = LocalContext.current
     val s = LocalSettings.current
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
+    LaunchedEffect(asked) {
+        if (asked != null) {
+            page = asked
+            shown()
+        }
+    }
     var isHome by rememberSaveable { mutableStateOf(true) }
     var contacts by rememberSaveable { mutableStateOf(true) }
     var dots by rememberSaveable { mutableStateOf(true) }

@@ -153,4 +153,10 @@ class LogicTest {
         assertEquals(2, top.size)
         assertTrue(fits(top[1], listOf(top[0]), 8, 12))
     }
+
+    @Test fun menuSirasiKorunur() {
+        assertEquals("dokunulmadıysa hepsi", MenuItem.entries.toList(), menuOf(null))
+        assertEquals(listOf(MenuItem.INFO, MenuItem.TOP), menuOf(listOf("INFO", "eski", "TOP", "INFO")))
+        assertEquals(emptyList<MenuItem>(), menuOf(emptyList()))
+    }
 }

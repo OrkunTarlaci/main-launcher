@@ -35,6 +35,22 @@ enum class Action(val title: String) {
     SETTINGS("Launcher ayarları"),
 }
 
+/** Uygulamaya basılı tutunca açılan menünün satırları. */
+enum class MenuItem(val title: String) {
+    SHORTCUTS("Uygulamanın kısayolları"),
+    HOME("Ana ekrana ekle"),
+    DOCK("Kenar sütununa ekle"),
+    SIDE("Yan panele ekle"),
+    TOP("Üst panele ekle"),
+    HIDE("Listeden gizle"),
+    INFO("Uygulama bilgisi"),
+    REMOVE("Kaldır"),
+}
+
+/** Kayıtlı sıra; hiç değiştirilmediyse hepsi. Tanınmayan ve yinelenen adlar düşer. */
+fun menuOf(saved: List<String>?): List<MenuItem> =
+    saved?.mapNotNull { name -> MenuItem.entries.find { it.name == name } }?.distinct() ?: MenuItem.entries
+
 @Immutable
 @Serializable
 data class Folder(val id: String, val name: String, val apps: List<String> = emptyList())
@@ -74,6 +90,8 @@ data class Settings(
     val dock: List<String>? = null,
     val side: List<String>? = null,
     val hidden: Set<String> = emptySet(),
+    /** [MenuItem] adları. null: kullanıcı menüye dokunmadı. */
+    val menu: List<String>? = null,
     val folders: List<Folder> = emptyList(),
 )
 

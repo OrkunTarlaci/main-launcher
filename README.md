@@ -12,7 +12,7 @@ Android 12 ve üzeri için hafif bir ana ekran. POCO X7 Pro (HyperOS 4, Android 
 | Uygulamayı basılı tutup sürükle | Ana ekrana, sütuna, üst panele veya yan panele taşıma |
 | Saate basılı tut | Saat ve tarih boyutu |
 
-Hareketler ayarlardan değiştirilebilir. Bir widget basılı tutup sürüklenerek taşınır. Basılı tutup bırakınca kenarlarından boyutlanır veya silinir.
+Hareketler ve uygulamaya basılı tutunca açılan menü ayarlardan değiştirilebilir. Bir widget basılı tutup sürüklenerek taşınır. Basılı tutup bırakınca kenarlarından boyutlanır veya silinir.
 
 Uygulamaların "ana ekrana ekle" isteği desteklenir. Simge veya küçük widget yan panele, üst panele, kenar sütununa ya da ana ekrana konabilir. Küçük widget'lar uygulamaların arasında simge gibi durur ve canlı güncellenir.
 

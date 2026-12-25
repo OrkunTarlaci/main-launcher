@@ -61,6 +61,18 @@ fun PageContent(page: Page) {
             Note("Gizlenen uygulama listede çıkmaz. Aramada tam adını yazınca bulunur.")
             ItemsEditor(s.hidden.toList(), folders = false, ordered = false) { f -> store.update { it.copy(hidden = f(it.hidden.toList()).toSet()) } }
         }
+        Page.MENU -> {
+            val rows = menuOf(s.menu)
+            fun save(change: (List<MenuItem>) -> List<MenuItem>) = store.update { it.copy(menu = change(menuOf(it.menu)).map(MenuItem::name)) }
+            Note("Uygulamaya basılı tutunca açılan menü. Sağdaki tutamaktan sürükleyerek sırala, çarpıyla çıkar.")
+            OrderList(rows, { it.name }, { it.title }, { Glyph(it.icon, null, tint = if (it == MenuItem.REMOVE) Ink.dot else Ink.text) }, { key, to ->
+                save { list -> MenuItem.valueOf(key).let { m -> (list - m).toMutableList().apply { add(to.coerceIn(0, size), m) } } }
+            }) { key -> save { it - MenuItem.valueOf(key) } }
+            val off = MenuItem.entries - rows.toSet()
+            if (off.isNotEmpty()) Band("Menüde olmayanlar")
+            off.forEach { m -> MenuRow(Rounded.Add, m.title, Ink.soft) { save { it + m } } }
+            if (s.menu != null) ActionRow("Varsayılana döndür") { store.update { it.copy(menu = null) } }
+        }
         Page.SEARCH -> {
             SwitchRow("Kişilerde ara", s.searchContacts) { v -> store.update { it.copy(searchContacts = v) } }
             if (s.searchContacts) ContactsPermission()

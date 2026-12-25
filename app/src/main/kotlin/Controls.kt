@@ -129,28 +129,36 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, onChange: 
 
 /** Seçili öğeler: tutamaktan sürükleyerek sırala, çarpıyla çıkar. */
 @Composable
-fun OrderList(items: List<Item>, onMove: (key: String, to: Int) -> Unit, onRemove: (String) -> Unit) {
+fun OrderList(items: List<Item>, onMove: (key: String, to: Int) -> Unit, onRemove: (String) -> Unit) =
+    OrderList(items, { it.key }, { it.title }, { ItemIcon(it, 36.dp) }, onMove, onRemove)
+
+@Composable
+fun <T> OrderList(
+    items: List<T>, keyOf: (T) -> String, titleOf: (T) -> String, icon: @Composable (T) -> Unit,
+    onMove: (key: String, to: Int) -> Unit, onRemove: (String) -> Unit,
+) {
     val current by rememberUpdatedState(items)
     var dragged by remember { mutableStateOf<String?>(null) }
     var shift by remember { mutableFloatStateOf(0f) }
     Column {
         items.forEach { item ->
-            key(item.key) {
-                val mine = dragged == item.key
+            val id = keyOf(item)
+            key(id) {
+                val mine = dragged == id
                 Row(
                     Modifier.fillMaxWidth().height(56.dp).zIndex(if (mine) 1f else 0f)
                         .offset { androidx.compose.ui.unit.IntOffset(0, if (mine) shift.roundToInt() else 0) }
                         .background(if (mine) Ink.field else androidx.compose.ui.graphics.Color.Black).padding(start = 20.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ItemIcon(item, 36.dp)
-                    Label(item.title, Modifier.weight(1f).padding(start = 14.dp), size = 16, lines = 1)
-                    IconButton(Rounded.Close, "${item.title} çıkar", tint = Ink.soft) { onRemove(item.key) }
+                    icon(item)
+                    Label(titleOf(item), Modifier.weight(1f).padding(start = 14.dp), size = 16, lines = 1)
+                    IconButton(Rounded.Close, "${titleOf(item)} çıkar", tint = Ink.soft) { onRemove(id) }
                     Box(
-                        Modifier.size(48.dp).pointerInput(item.key) {
+                        Modifier.size(48.dp).pointerInput(id) {
                             detectDragGestures(
                                 onDragStart = {
-                                    dragged = item.key
+                                    dragged = id
                                     shift = 0f
                                 },
                                 onDragEnd = { dragged = null },
@@ -159,11 +167,11 @@ fun OrderList(items: List<Item>, onMove: (key: String, to: Int) -> Unit, onRemov
                                 change.consume()
                                 shift += d.y
                                 val rowHeight = 56.dp.toPx()
-                                val from = current.indexOfFirst { it.key == item.key }
+                                val from = current.indexOfFirst { keyOf(it) == id }
                                 val to = (from + (shift / rowHeight).roundToInt()).coerceIn(current.indices)
                                 if (from >= 0 && to != from) {
                                     shift -= (to - from) * rowHeight
-                                    onMove(item.key, to)
+                                    onMove(id, to)
                                 }
                             }
                         },

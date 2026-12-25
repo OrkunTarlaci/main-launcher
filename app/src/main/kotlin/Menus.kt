@@ -27,10 +27,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +53,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area) -> Unit, perform: (Action) -> Unit) {
     val popup = state.popup ?: return
     val close = { state.popup = null }
+    // Aramada basılı tutulduysa açık klavye menünün altını kapatmasın.
+    val focus = LocalFocusManager.current
+    LaunchedEffect(popup) { focus.clearFocus() }
     Box(
         // Saat ayarlanırken arkadaki değişiklik görünsün.
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (popup == Popup.ClockMenu) 0f else 0.6f))
@@ -100,40 +106,71 @@ private fun AppMenu(entry: AppEntry, close: () -> Unit) {
         AppIcon(entry, 40.dp)
         Label(entry.label, Modifier.padding(start = 14.dp), size = 18, weight = FontWeight.Medium, lines = 1)
     }
-    shortcuts.forEach { shortcut ->
-        MenuRow(Rounded.Bolt, (shortcut.shortLabel ?: shortcut.longLabel ?: return@forEach).toString()) {
+    val top = placedApps(Area.TOP)
+    val home = placedApps(Area.HOME)
+    @Composable
+    fun toggle(on: Boolean, add: String, drop: String, change: () -> Unit) =
+        MenuRow(if (on) Rounded.Remove else Rounded.Add, if (on) drop else add) {
             close()
-            app.apps.start(shortcut)
+            change()
+        }
+    fun toggleApp(on: Boolean, area: Area, full: String) {
+        if (on) app.widgets.removeApp(entry.key, area) else if (!app.widgets.placeApp(entry.key, area)) app.tell(full)
+    }
+    menuOf(s.menu).forEach { row ->
+        when (row) {
+            MenuItem.SHORTCUTS -> shortcuts.forEach { shortcut ->
+                (shortcut.shortLabel ?: shortcut.longLabel)?.let {
+                    MenuRow(Rounded.Bolt, it.toString()) {
+                        close()
+                        app.apps.start(shortcut)
+                    }
+                }
+            }
+            MenuItem.HOME -> (entry.key in home).let { on ->
+                toggle(on, row.title, "Ana ekrandan çıkar") { toggleApp(on, Area.HOME, "Ana ekranda yer yok") }
+            }
+            MenuItem.DOCK -> (entry.key in s.dock.orEmpty()).let { on ->
+                toggle(on, row.title, "Kenar sütunundan çıkar") {
+                    app.settings.update { it.copy(dock = it.dock.orEmpty().let { d -> if (on) d - entry.key else d + entry.key }) }
+                }
+            }
+            MenuItem.SIDE -> (entry.key in s.side.orEmpty()).let { on ->
+                toggle(on, row.title, "Yan panelden çıkar") {
+                    app.settings.update { it.copy(side = it.side.orEmpty().let { d -> if (on) d - entry.key else d + entry.key }) }
+                }
+            }
+            MenuItem.TOP -> (entry.key in top).let { on ->
+                toggle(on, row.title, "Üst panelden çıkar") { toggleApp(on, Area.TOP, "Üst panelde yer yok") }
+            }
+            MenuItem.HIDE -> MenuRow(Rounded.VisibilityOff, if (entry.key in s.hidden) "Listede göster" else row.title) {
+                close()
+                app.settings.update { it.copy(hidden = if (entry.key in it.hidden) it.hidden - entry.key else it.hidden + entry.key) }
+            }
+            MenuItem.INFO -> MenuRow(Rounded.Info, row.title) {
+                close()
+                app.apps.info(entry)
+            }
+            MenuItem.REMOVE -> MenuRow(Rounded.Delete, row.title, Ink.dot) {
+                close()
+                app.apps.uninstall(entry)
+            }
         }
     }
-    val inDock = entry.key in s.dock.orEmpty()
-    MenuRow(if (inDock) Rounded.Remove else Rounded.Add, if (inDock) "Ana ekrandan çıkar" else "Ana ekrana ekle") {
+    MenuRow(Rounded.Tune, "Menüyü düzenle", Ink.soft) {
         close()
-        app.settings.update { it.copy(dock = it.dock.orEmpty().let { d -> if (inDock) d - entry.key else d + entry.key }) }
-    }
-    val inSide = entry.key in s.side.orEmpty()
-    MenuRow(if (inSide) Rounded.Remove else Rounded.Add, if (inSide) "Yan panelden çıkar" else "Yan panele ekle") {
-        close()
-        app.settings.update { it.copy(side = it.side.orEmpty().let { d -> if (inSide) d - entry.key else d + entry.key }) }
-    }
-    val pinned = entry.key in topApps()
-    MenuRow(if (pinned) Rounded.Remove else Rounded.Add, if (pinned) "Üst panelden çıkar" else "Üst panele ekle") {
-        close()
-        if (pinned) app.widgets.removeApp(entry.key, Area.TOP) else if (!app.widgets.placeApp(entry.key, Area.TOP)) app.tell("Üst panelde yer yok")
-    }
-    MenuRow(Rounded.VisibilityOff, if (entry.key in s.hidden) "Listede göster" else "Listeden gizle") {
-        close()
-        app.settings.update { it.copy(hidden = if (entry.key in it.hidden) it.hidden - entry.key else it.hidden + entry.key) }
-    }
-    MenuRow(Rounded.Info, "Uygulama bilgisi") {
-        close()
-        app.apps.info(entry)
-    }
-    MenuRow(Rounded.Delete, "Kaldır", Ink.dot) {
-        close()
-        app.apps.uninstall(entry)
+        app.open(Intent(app, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, Page.MENU.name))
     }
 }
+
+val MenuItem.icon: ImageVector
+    get() = when (this) {
+        MenuItem.SHORTCUTS -> Rounded.Bolt
+        MenuItem.HOME, MenuItem.DOCK, MenuItem.SIDE, MenuItem.TOP -> Rounded.Add
+        MenuItem.HIDE -> Rounded.VisibilityOff
+        MenuItem.INFO -> Rounded.Info
+        MenuItem.REMOVE -> Rounded.Delete
+    }
 
 @Composable
 private fun ShortcutMenu(entry: AppEntry, close: () -> Unit) {
@@ -147,7 +184,7 @@ private fun ShortcutMenu(entry: AppEntry, close: () -> Unit) {
         close()
         app.settings.update { it.copy(side = it.side.orEmpty() + entry.key) }
     }
-    if (entry.key !in topApps()) MenuRow(Rounded.Add, "Üst panele ekle") {
+    if (entry.key !in placedApps(Area.TOP)) MenuRow(Rounded.Add, "Üst panele ekle") {
         close()
         if (!app.widgets.placeApp(entry.key, Area.TOP)) app.tell("Üst panelde yer yok")
     }
@@ -209,16 +246,16 @@ private fun FolderView(state: HomeState, id: String, byKey: Map<String, AppEntry
 }
 
 @Composable
-private fun topApps(): Set<String> {
+private fun placedApps(area: Area): Set<String> {
     val items by LocalContext.current.app.widgetItems.flow.collectAsStateWithLifecycle()
-    return items.mapNotNullTo(HashSet()) { i -> i.app.takeIf { i.area == Area.TOP } }
+    return items.mapNotNullTo(HashSet()) { i -> i.app.takeIf { i.area == area } }
 }
 
 /** Üst panele eklenecekler. Dokununca eklenir ya da çıkar, liste açık kalır. */
 @Composable
 private fun AddToTop(close: () -> Unit) {
     val app = LocalContext.current.app
-    val chosen = topApps()
+    val chosen = placedApps(Area.TOP)
     val all by app.apps.all.collectAsStateWithLifecycle()
     Label("Üst panele ekle", Modifier.padding(horizontal = 20.dp, vertical = 14.dp), size = 18, weight = FontWeight.Medium)
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
