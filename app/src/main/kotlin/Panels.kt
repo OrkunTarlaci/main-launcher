@@ -133,13 +133,12 @@ fun TopPanel(state: HomeState, byKey: Map<String, AppEntry>, addWidget: () -> Un
     val haptic = LocalHapticFeedback.current
     FreeGrid(
         state, Area.TOP, byKey,
-        // Üstteki boşluk, sürüklerken çıkan "Ana ekrana götür" ve "Kaldır" kutularının yeridir.
         Modifier.fillMaxSize().pointerInput(haptics) {
             detectTapGestures(onTap = { state.editing = null }, onLongPress = {
                 if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 state.popup = Popup.TopMenu
             })
-        }.padding(start = 16.dp, end = 16.dp, top = 72.dp, bottom = 12.dp),
+        }.padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Button("Uygulama ekle") { state.popup = Popup.AddToTop }

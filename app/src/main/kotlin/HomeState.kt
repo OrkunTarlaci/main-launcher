@@ -112,8 +112,13 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
             null -> listOf(Zone.PIN, Zone.SECOND, Zone.DOCK, Zone.HOME)
             else -> emptyList()
         }
-        return open.firstOrNull { z -> zones[z]?.takeIf { it.isAttached }?.box()?.contains(at) == true }
+        return open.firstOrNull { z -> (drag?.armed == true || z !in pills) && over(z, at) }
     }
+
+    private val pills = listOf(Zone.TO_HOME, Zone.SECOND, Zone.PIN)
+    private fun over(z: Zone, at: Offset) = zones[z]?.takeIf { it.isAttached }?.box()?.contains(at) == true
+    /** Kutular henüz çizilmediyse üstündeymiş gibi davranır. */
+    fun overPills(at: Offset) = pills.none { zones[it]?.isAttached == true } || pills.any { over(it, at) }
 
     fun closeAll() {
         drag = null

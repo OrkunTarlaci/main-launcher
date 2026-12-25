@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Sürüklenen şeyin alındığı yer. LIST: liste, arama ve klasör içi; oradan alınan kopyalanır. */
 enum class Place { LIST, DOCK, HOME, SIDE, FAVORITES }
@@ -47,6 +50,8 @@ enum class Zone { PIN, SECOND, TO_HOME, DOCK, HOME, SIDE, FAVORITES }
 @Stable
 class Drag(val item: Item, val from: Place, start: Offset) {
     var at by mutableStateOf(start)
+    /** Üst sıradaki uygulama kutuların altından alınır; parmak bir kez çıkmadan kutular çalışmaz. */
+    var armed by mutableStateOf(false)
 }
 
 /** Sıralı bir bırakma alanı: sürüklenen dışındaki öğeler ve parmağın denk geldiği sıra. */
@@ -66,7 +71,7 @@ fun Modifier.dragHost(state: HomeState, drop: () -> Unit) = pointerInput(state) 
                 change.isConsumed -> state.drag = null // sistem dokunuşu iptal etti
                 change.pressed -> {
                     drag.at = change.position
-                    if (state.zone() == Zone.TO_HOME) state.close()
+                    if (!drag.armed && !state.overPills(drag.at)) drag.armed = true
                 }
                 else -> drop()
             }
@@ -133,8 +138,18 @@ fun DragLayer(state: HomeState) {
     val half = with(LocalDensity.current) { size.toPx() / 2 }
     val inPanel = state.active != null
     val zone by remember(drag) { derivedStateOf { state.zone() } }
+    // Yanından geçerken kapanmasın, üstünde biraz beklenince ana ekrana dönülür.
+    LaunchedEffect(drag, zone) {
+        if (zone == Zone.TO_HOME) {
+            delay(300)
+            state.close()
+        }
+    }
+    // Üst panel ekranı doldurur; kutular ilk satırı olabildiğince az örtsün.
+    val slim = state.active == Panel.FAVORITES
     Row(
-        Modifier.zIndex(2f).fillMaxWidth().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 12.dp).height(56.dp),
+        Modifier.zIndex(2f).fillMaxWidth().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = if (slim) 0.dp else 12.dp)
+            .height(if (slim) 40.dp else 56.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (inPanel) {
@@ -152,7 +167,7 @@ fun DragLayer(state: HomeState) {
 
 @Composable
 private fun Pill(text: String, on: Boolean, modifier: Modifier) = Box(
-    modifier.height(56.dp).background(if (on) Ink.accent else Ink.field, RoundedCornerShape(18.dp))
+    modifier.fillMaxHeight().background(if (on) Ink.accent else Ink.field, RoundedCornerShape(18.dp))
         .border(1.dp, if (on) Ink.accent else Ink.line, RoundedCornerShape(18.dp)),
     Alignment.Center,
 ) { Label(text, size = 15, color = if (on) Ink.header else Ink.text, lines = 1) }
