@@ -1,7 +1,7 @@
 package io.github.orkuntarlaci.sade
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -57,6 +57,9 @@ sealed interface Popup {
     data object HomeMenu : Popup
     data object ClockMenu : Popup
 }
+
+/** Bırakılan panelin en düşük hızı, ekran/saniye. */
+private const val KICK = 5f
 
 /** Ana ekranda hangi panelin ne kadar açık olduğunu tutar. Parmak izlenirken yeniden çizim dışında iş yapılmaz. */
 @Stable
@@ -153,9 +156,9 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
     fun release(vx: Float, vy: Float, back: Boolean = false) {
         val v = edge.along(vx, vy) / extent()
         val open = when {
+            easy -> back
             v > 0.7f -> true
             v < -0.7f -> false
-            easy -> back
             else -> progress > if (wasOpen) 0.75f else 0.25f
         }
         animateTo(if (open) 1f else 0f, v)
@@ -166,9 +169,10 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
         settling?.cancel()
         settling = scope.launch {
             val stiffness = speed().stiffness
-            if (stiffness > 0f) animate(progress, target, velocity, spring(Spring.DampingRatioNoBouncy, stiffness, 0.001f)) { v, _ ->
-                progress = v.coerceIn(0f, 1f)
-            }
+            // Durduğu yerden ağır ağır kalkmasın: hedefe doğru en az bu hızla başlar. Kenara değdiği an biter.
+            val start = if (target == 1f) velocity.coerceAtLeast(KICK) else velocity.coerceAtMost(-KICK)
+            if (stiffness > 0f) Animatable(progress, 0.002f).apply { updateBounds(0f, 1f) }
+                .animateTo(target, spring(Spring.DampingRatioNoBouncy, stiffness, 0.002f), start) { progress = value }
             progress = target
             if (target == 0f) {
                 panel = null
@@ -193,20 +197,25 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
 private suspend fun PointerInputScope.trackSwipes(state: HomeState, begin: (Edge) -> Boolean) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
     val tracker = VelocityTracker()
-    tracker.addPosition(down.uptimeMillis, down.position)
+    // Panel parmakla birlikte kaydığı için konumlar ona göre değişir; hız yalnız farkların toplamından ölçülür.
+    tracker.addPosition(down.uptimeMillis, Offset.Zero)
     var mine = false
+    var total = Offset.Zero
     val first = awaitTouchSlopOrCancellation(down.id) { change, over ->
-        if (begin(Edge.of(over))) {
+        val edge = Edge.of(over)
+        if (begin(edge)) {
             mine = true
+            total = Offset(edge.dx.toFloat(), edge.dy.toFloat()) * viewConfiguration.touchSlop + over
+            tracker.addPosition(change.uptimeMillis, total)
+            state.dragBy(over.x, over.y)
             change.consume()
         }
     }
     if (first == null || !mine) return@awaitEachGesture
-    var total = first.position - down.position
     drag(first.id) {
         val d = it.positionChange()
         total += d
-        tracker.addPosition(it.uptimeMillis, it.position)
+        tracker.addPosition(it.uptimeMillis, total)
         state.dragBy(d.x, d.y)
         it.consume()
     }
@@ -217,7 +226,7 @@ private suspend fun PointerInputScope.trackSwipes(state: HomeState, begin: (Edge
 /** Ana ekranın dört yöne kaydırması. */
 fun Modifier.homeSwipes(state: HomeState, action: (Edge) -> Action, perform: (Action) -> Unit) = pointerInput(state) {
     trackSwipes(state) { edge ->
-        if (state.drag != null || state.popup != null || state.editing != null || state.panel != null && state.progress > 0.5f) return@trackSwipes false
+        if (state.drag != null || state.popup != null || state.editing != null || state.active != null) return@trackSwipes false
         when (val a = action(edge)) {
             Action.LIST -> state.grab(Panel.LIST, edge)
             Action.FAVORITES -> state.grab(Panel.FAVORITES, edge)

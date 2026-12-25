@@ -15,7 +15,7 @@ enum class DockSide(val title: String) { RIGHT("Sağ"), LEFT("Sol"), BOTTOM("Alt
 
 enum class IconShape(val title: String) { SYSTEM("Sistem"), ROUND("Daire"), SOFT("Yumuşak kare") }
 
-enum class Speed(val title: String, val stiffness: Float) { SLOW("Yavaş", 350f), NORMAL("Normal", 700f), FAST("Hızlı", 1500f), OFF("Kapalı", 0f) }
+enum class Speed(val title: String, val stiffness: Float) { SLOW("Yavaş", 500f), NORMAL("Normal", 1500f), FAST("Hızlı", 3000f), OFF("Kapalı", 0f) }
 
 enum class WebEngine(val title: String, val url: String) {
     GOOGLE("Google", "https://www.google.com/search?q="),
