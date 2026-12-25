@@ -76,6 +76,21 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
+        <!-- Uygulamaların "ana ekrana ekle" isteği. Bu ekran yoksa Android istekleri geri çevirir -->
+        <activity
+            android:name=".PinActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:taskAffinity=""
+            android:theme="@style/Sade.Sheet">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".DotsService"
             android:exported="false"

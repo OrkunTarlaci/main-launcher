@@ -19,6 +19,8 @@ const val HOME_COLUMNS = 24
 const val PAGE_COLUMNS = 24
 /** Bir widget en az bu kadar hücre olur; daha küçüğü parmakla tutulmuyor. */
 const val MIN_CELLS = 3
+/** Yan panelde uygulama gibi duran widget'ın boyu, dp. */
+const val LIVE_HEIGHT = 88
 
 /** Widget kimliklerini, yerlerini ve güncelleme dinleyicisini yönetir. */
 class Widgets(private val app: App) {
@@ -47,7 +49,7 @@ class Widgets(private val app: App) {
 
     /** Ekranda görünen yerleşim. Kaldırılmış uygulamanın yeri başkasını engellemesin. */
     fun live(): List<WidgetItem> {
-        val apps = app.apps.all.value
+        val apps = app.apps.all.value + app.apps.pinned.value
         val folders = app.settings.value.folders
         val present = app.widgetItems.value.filter { i ->
             i.app == null || apps.any { it.key == i.app } || folders.any { FOLDER_PREFIX + it.id == i.app }
@@ -62,21 +64,37 @@ class Widgets(private val app: App) {
     fun rowsOf(area: Area) = if (area == Area.HOME) homeRows else null
     fun columnsOf(area: Area) = if (area == Area.HOME) HOME_COLUMNS else PAGE_COLUMNS
 
+    /** Widget'ın istediği boy, hücre olarak. */
+    fun sized(id: Int, info: AppWidgetProviderInfo, area: Area): WidgetItem {
+        val density = app.resources.displayMetrics.density
+        val cell = (if (area == Area.HOME) homeCell else pageCell) * density
+        // Hücrenin kendi kenar boşluğu widget'ın istediği yerden yemesin.
+        val gap = 2 * WIDGET_GAP * density
+        fun cells(min: Int) = ceil((min + gap) / cell).toInt().coerceAtLeast(2 * MIN_CELLS)
+        return WidgetItem(id, area, 0, 0, cells(info.minWidth), cells(info.minHeight))
+    }
+
+    fun label(id: Int): String = info(id)?.loadLabel(app.packageManager) ?: "Kullanılamıyor"
+
+    /** En çok [width] x [height] dp yere sığar mı? */
+    private fun fits(info: AppWidgetProviderInfo, width: Int, height: Int): Boolean {
+        val density = app.resources.displayMetrics.density
+        // Küçültülemeyen yönde en küçük boy bildirilse de geçerli değildir.
+        fun least(min: Int, resized: Int, flag: Int) = if (resized > 0 && info.resizeMode and flag != 0) minOf(min, resized) else min
+        return least(info.minWidth, info.minResizeWidth, AppWidgetProviderInfo.RESIZE_HORIZONTAL) <= width * density &&
+            least(info.minHeight, info.minResizeHeight, AppWidgetProviderInfo.RESIZE_VERTICAL) <= height * density
+    }
+
+    fun fitsSide(info: AppWidgetProviderInfo) = fits(info, 80, LIVE_HEIGHT)
+    fun fitsDock(info: AppWidgetProviderInfo) = fits(info, app.settings.value.dockIcon + 8, app.settings.value.dockIcon + 8)
+
     /** Ana ekranda yer kalmadıysa sayfaya koyar. Nereye konduğunu döndürür. */
     fun place(id: Int, info: AppWidgetProviderInfo, area: Area): Area {
-        val density = app.resources.displayMetrics.density
-        fun sized(a: Area): WidgetItem {
-            val cell = (if (a == Area.HOME) homeCell else pageCell) * density
-            // Hücrenin kendi kenar boşluğu widget'ın istediği yerden yemesin.
-            val gap = 2 * WIDGET_GAP * density
-            fun cells(min: Int) = ceil((min + gap) / cell).toInt().coerceAtLeast(2 * MIN_CELLS)
-            return WidgetItem(id, a, 0, 0, cells(info.minWidth), cells(info.minHeight))
-        }
         var placed = area
         app.widgetItems.update { stored ->
             val all = live()
-            val spot = (if (area == Area.HOME) firstFree(sized(Area.HOME), all, HOME_COLUMNS, homeRows) else null)
-                ?: firstFree(sized(Area.PAGE), all, PAGE_COLUMNS, null)!!
+            val spot = (if (area == Area.HOME) firstFree(sized(id, info, Area.HOME), all, HOME_COLUMNS, homeRows) else null)
+                ?: firstFree(sized(id, info, Area.PAGE), all, PAGE_COLUMNS, null)!!
             placed = spot.area
             stored + spot
         }
@@ -122,11 +140,13 @@ class Widgets(private val app: App) {
     fun remove(id: Int) {
         host.deleteAppWidgetId(id)
         app.widgetItems.update { all -> all.filter { it.id != id } }
+        app.settings.update { it.without(widgetKey(id)) }
     }
 
     /** Kurulumu yarıda kalmış kimlikler sağlayıcıyı boşuna çalıştırmasın. */
     fun dropOrphans() {
         val known = app.widgetItems.value.mapTo(HashSet()) { it.id }
+        app.settings.value.run { dock.orEmpty() + side.orEmpty() }.mapNotNullTo(known, ::widgetIdOf)
         runCatching { host.appWidgetIds.filter { it !in known }.forEach(host::deleteAppWidgetId) }
     }
 }

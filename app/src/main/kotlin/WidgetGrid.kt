@@ -69,10 +69,13 @@ fun HomeWidgets(state: HomeState, byKey: Map<String, AppEntry>, modifier: Modifi
         state.spot = { drag ->
             state.zones[Zone.HOME]?.takeIf { it.isAttached }?.box()?.let { area ->
                 val key = drag.item.key
-                val x = ((drag.at.x - area.left) / px - APP_CELLS / 2f).roundToInt()
-                val y = ((drag.at.y - area.top) / px - APP_CELLS / 2f).roundToInt()
+                val live = (drag.item as? Item.Live)?.let { l -> app.widgets.info(l.id)?.let { app.widgets.sized(l.id, it, Area.HOME) } }
+                val w = live?.w ?: APP_CELLS
+                val h = live?.h ?: APP_CELLS
+                val x = ((drag.at.x - area.left) / px - w / 2f).roundToInt()
+                val y = ((drag.at.y - area.top) / px - h / 2f).roundToInt()
                 val others = app.widgets.live().filter { it.app != key }
-                val wanted = WidgetItem(app.widgets.newAppId(), Area.HOME, x, y, APP_CELLS, APP_CELLS, key)
+                val wanted = live?.copy(x = x, y = y) ?: WidgetItem(app.widgets.newAppId(), Area.HOME, x, y, APP_CELLS, APP_CELLS, key)
                 // Uygulamalar birbiriyle hizalı dursun diye önce yarım ikon adımıyla ara.
                 nearestFree(wanted, others, HOME_COLUMNS, rows, APP_CELLS / 2) ?: nearestFree(wanted, others, HOME_COLUMNS, rows)
             }
@@ -94,7 +97,7 @@ fun HomeWidgets(state: HomeState, byKey: Map<String, AppEntry>, modifier: Modifi
 }
 
 /** Ana ekrana konan uygulamanın kenarı, hücre. */
-private const val APP_CELLS = 6
+const val APP_CELLS = 6
 
 private fun cell(width: Dp) = width / HOME_COLUMNS
 

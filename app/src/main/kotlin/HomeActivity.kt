@@ -83,6 +83,7 @@ class HomeActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.widgets.start()
+        if (app.apps.pinned.value.isEmpty()) app.apps.refresh()
     }
 
     override fun onStop() {

@@ -152,7 +152,7 @@ fun rememberIcon(entry: AppEntry): ImageBitmap? {
 @Composable
 fun AppIcon(entry: AppEntry, size: Dp, modifier: Modifier = Modifier) {
     val bitmap = rememberIcon(entry)
-    val dot = LocalSettings.current.dots && LocalDots.current?.value?.contains(entry.packageName) == true
+    val dot = entry.shortcut == null && LocalSettings.current.dots && LocalDots.current?.value?.contains(entry.packageName) == true
     Box(modifier.size(size)) {
         if (bitmap != null) Image(bitmap, null, Modifier.matchParentSize())
         if (dot) Box(Modifier.align(Alignment.TopEnd).size(size * 0.22f).background(Ink.dot, CircleShape))

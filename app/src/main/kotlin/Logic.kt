@@ -213,3 +213,14 @@ fun firstFree(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int?): W
     }
     return null
 }
+
+/** Yan panelde ya da sütunda duran küçük widget'ın liste anahtarı. */
+const val WIDGET_PREFIX = "widget:"
+fun widgetKey(id: Int) = WIDGET_PREFIX + id
+fun widgetIdOf(key: String): Int? = if (key.startsWith(WIDGET_PREFIX)) key.removePrefix(WIDGET_PREFIX).toIntOrNull() else null
+
+/** Bir uygulamanın sabitlenmiş kısayollarından hangileri kalmalı; hepsi kullanılıyorsa null. */
+fun keptShortcuts(pinned: Map<String, String>, used: Set<String>): List<String>? {
+    val kept = pinned.filterKeys { it in used }.values.toList()
+    return if (kept.size == pinned.size) null else kept
+}

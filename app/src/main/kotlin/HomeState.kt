@@ -49,6 +49,7 @@ enum class Edge(val dx: Int, val dy: Int) {
 
 sealed interface Popup {
     data class AppMenu(val entry: AppEntry) : Popup
+    data class LiveMenu(val item: Item.Live) : Popup
     data class FolderView(val id: String) : Popup
     data object HomeMenu : Popup
     data object ClockMenu : Popup

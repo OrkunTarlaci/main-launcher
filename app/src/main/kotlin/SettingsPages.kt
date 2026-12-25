@@ -163,8 +163,9 @@ private fun ItemsEditor(
     val app = LocalContext.current.app
     val s = LocalSettings.current
     val all by app.apps.all.collectAsStateWithLifecycle()
-    val byKey = remember(all) { all.associateBy { it.key } }
-    val chosen = remember(keys, byKey, s.folders) { resolve(keys, byKey, s.folders) }
+    val pinned by app.apps.pinned.collectAsStateWithLifecycle()
+    val byKey = remember(all, pinned) { (all + pinned).associateBy { it.key } }
+    val chosen = remember(keys, byKey, s.folders) { resolve(keys, byKey, s.folders, app.widgets::label) }
     var adding by rememberSaveable { mutableStateOf(false) }
 
     if (!adding) {

@@ -140,7 +140,7 @@ fun DragLayer(state: HomeState) {
         if (inPanel) Pill("Ana ekrana götür", zone == Zone.TO_HOME, Modifier.weight(1f).zone(state, Zone.TO_HOME))
         else {
             // Sık kullanılanlar yalnızca uygulama tutar; klasör oraya bırakılamaz.
-            if (drag.item is Item.Single) Pill("Sık kullanılanlar", zone == Zone.PIN, Modifier.weight(1f).zone(state, Zone.PIN))
+            if (drag.item is Item.Single && drag.item.entry.shortcut == null) Pill("Sık kullanılanlar", zone == Zone.PIN, Modifier.weight(1f).zone(state, Zone.PIN))
             val second = if (drag.from == Place.DOCK || drag.from == Place.HOME) "Kaldır" else "Yan panel"
             Pill(second, zone == Zone.SECOND, Modifier.weight(1f).zone(state, Zone.SECOND))
         }
@@ -166,6 +166,7 @@ fun App.drop(state: HomeState) {
     val before = slots?.let { it.keys.getOrNull(it.index(drag.at)) }
     val spot = if (zone == Zone.HOME) state.spot(drag) else null
     state.drag = null
+    widgetIdOf(key)?.let { return dropLive(it, drag.from, zone, before, spot) }
 
     fun leave() {
         if (drag.from == Place.DOCK) settings.update { it.copy(dock = it.dock.orEmpty() - key) }
@@ -192,5 +193,22 @@ fun App.drop(state: HomeState) {
         Zone.SIDE -> settings.update { it.copy(side = moveBefore(it.side.orEmpty(), key, before)) }
         Zone.FAVORITES -> if (slots != null) settings.update { it.copy(favorites = pinAt(slots.keys, it.favorites, key, slots.index(drag.at))) }
         Zone.TO_HOME, null -> Unit
+    }
+    apps.releaseUnused()
+}
+
+/** Widget tek yerde durabilir; bu yüzden kopyalanmaz, hep taşınır. */
+private fun App.dropLive(id: Int, from: Place, zone: Zone?, before: String?, spot: WidgetItem?) {
+    val key = widgetKey(id)
+    when (zone) {
+        Zone.DOCK -> if (widgets.info(id)?.let(widgets::fitsDock) != true) tell("Bu widget sütuna sığmıyor")
+        else settings.update { it.copy(dock = moveBefore(it.dock.orEmpty(), key, before), side = it.side?.minus(key)) }
+        Zone.SIDE -> settings.update { it.copy(side = moveBefore(it.side.orEmpty(), key, before), dock = it.dock?.minus(key)) }
+        Zone.HOME -> if (spot == null) tell("Ana ekranda yer yok") else {
+            widgetItems.update { all -> all.filter { it.id != id } + spot }
+            settings.update { it.without(key) }
+        }
+        Zone.SECOND -> if (from == Place.DOCK) widgets.remove(id)
+        else -> Unit
     }
 }

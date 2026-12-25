@@ -78,16 +78,21 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
 
-/** Sütun ve panellerde duran şey: uygulama ya da klasör. */
+/** Sütun ve panellerde duran şey: uygulama, klasör ya da uygulama gibi duran küçük widget. */
 sealed interface Item {
     val key: String
     data class Single(val entry: AppEntry) : Item { override val key get() = entry.key }
     data class Group(val folder: Folder, val apps: List<AppEntry>) : Item { override val key get() = FOLDER_PREFIX + folder.id }
+    data class Live(val id: Int, val label: String) : Item { override val key get() = widgetKey(id) }
 }
 
 /** Kayıtlı anahtarları kurulu uygulamalara çevirir; kaldırılmış olanlar sessizce düşer. */
-fun resolve(keys: List<String>, byKey: Map<String, AppEntry>, folders: List<Folder>): List<Item> = keys.mapNotNull { key ->
-    if (key.startsWith(FOLDER_PREFIX)) folders.find { FOLDER_PREFIX + it.id == key }?.let { f -> Item.Group(f, f.apps.mapNotNull(byKey::get)) }
+fun resolve(
+    keys: List<String>, byKey: Map<String, AppEntry>, folders: List<Folder>, label: (Int) -> String = { "" },
+): List<Item> = keys.mapNotNull { key ->
+    val widget = widgetIdOf(key)
+    if (widget != null) Item.Live(widget, label(widget))
+    else if (key.startsWith(FOLDER_PREFIX)) folders.find { FOLDER_PREFIX + it.id == key }?.let { f -> Item.Group(f, f.apps.mapNotNull(byKey::get)) }
     else byKey[key]?.let { Item.Single(it) }
 }
 
@@ -96,7 +101,8 @@ fun HomeScreen(state: HomeState, perform: (Action) -> Unit, addWidget: (Area) ->
     val app = LocalContext.current.app
     val settings = LocalSettings.current
     val all by app.apps.all.collectAsStateWithLifecycle()
-    val byKey = remember(all) { all.associateBy { it.key } }
+    val pinned by app.apps.pinned.collectAsStateWithLifecycle()
+    val byKey = remember(all, pinned) { (all + pinned).associateBy { it.key } }
     val current by rememberUpdatedState(settings)
     val act by rememberUpdatedState(perform)
 
@@ -177,7 +183,9 @@ private fun PanelLayer(state: HomeState, panel: Panel, warm: Boolean, content: @
 private fun HomeContent(state: HomeState, byKey: Map<String, AppEntry>, perform: (Action) -> Unit, listen: () -> Unit) {
     val s = LocalSettings.current
     val haptic = LocalHapticFeedback.current
-    val dock = remember(s.dock, s.folders, byKey) { resolve(s.dock.orEmpty(), byKey, s.folders) }
+    val widgets = LocalContext.current.app.widgets
+    val revision by widgets.revision.collectAsStateWithLifecycle()
+    val dock = remember(s.dock, s.folders, byKey, revision) { resolve(s.dock.orEmpty(), byKey, s.folders, widgets::label) }
     Column(
         Modifier.fillMaxSize()
             .pointerInput(s.doubleTap, s.haptics) {
@@ -305,6 +313,7 @@ private fun BottomDock(state: HomeState, items: List<Item>) = BoxWithConstraints
 @Composable
 private fun DockSlot(state: HomeState, item: Item?, icon: Dp, modifier: Modifier) =
     if (item == null) Box(modifier, Alignment.Center) { Gap(Modifier.size(icon)) }
+    else if (item is Item.Live) LiveCell(state, item, modifier, Place.DOCK)
     else Tappable(state, item, modifier.semantics { contentDescription = item.title }, Place.DOCK) { ItemIcon(item, icon) }
 
 /** Bırakılınca öğenin geleceği boşluk. */
@@ -324,11 +333,13 @@ val Item.title: String
     get() = when (this) {
         is Item.Single -> entry.label
         is Item.Group -> folder.name
+        is Item.Live -> label
     }
 
 @Composable
 fun ItemIcon(item: Item, size: Dp) = when (item) {
     is Item.Single -> AppIcon(item.entry, size)
+    is Item.Live -> WidgetPreview(item.id, size)
     is Item.Group -> Column(
         Modifier.size(size).background(Ink.field, RoundedCornerShape(size * 0.28f)).padding(size * 0.12f),
         verticalArrangement = Arrangement.spacedBy(size * 0.06f),
@@ -352,6 +363,7 @@ fun Tappable(state: HomeState, item: Item, modifier: Modifier, from: Place, cont
         state.popup = when (item) {
             is Item.Single -> Popup.AppMenu(item.entry)
             is Item.Group -> Popup.FolderView(item.folder.id)
+            is Item.Live -> Popup.LiveMenu(item)
         }
     }
     val pull by rememberUpdatedState { if (!locked) state.startDrag(item, from) }
@@ -368,6 +380,7 @@ fun Tappable(state: HomeState, item: Item, modifier: Modifier, from: Place, cont
                         }
                         app.apps.launch(item.entry, r, launchOptions(view, r, speed))
                     }
+                    is Item.Live -> hold() // Yalnızca sağlayıcısı kalmamış widget buraya düşer
                 }
             },
         ).holdOrDrag(item.key, { hold() }, { pull() }),
@@ -385,6 +398,7 @@ private fun launchOptions(view: View, r: Rect?, speed: Speed): Bundle = when {
 fun Tile(state: HomeState, item: Item?, modifier: Modifier = Modifier, from: Place = Place.LIST) {
     val s = LocalSettings.current
     if (item == null) return Box(modifier.fillMaxWidth().padding(top = 8.dp), Alignment.Center) { Gap(Modifier.size(s.iconSize.dp)) }
+    if (item is Item.Live) return LiveCell(state, item, modifier.fillMaxWidth().padding(top = 8.dp).height(LIVE_HEIGHT.dp), from)
     Tappable(state, item, modifier.fillMaxWidth(), from) {
         Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             ItemIcon(item, s.iconSize.dp)

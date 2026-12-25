@@ -137,4 +137,17 @@ class LogicTest {
         assertFalse(fits(w(2, 7, 0, 2, 2), all, 8, null))
         assertTrue("kendisiyle çakışmaz", fits(w(1, 1, 1, 2, 2), all, 8, null))
     }
+
+    @Test fun widgetKeysRoundTrip() {
+        assertEquals(42, widgetIdOf(widgetKey(42)))
+        assertEquals(null, widgetIdOf("com.example/.Main#0"))
+        assertEquals(null, widgetIdOf("widget:bozuk"))
+    }
+
+    @Test fun onlyUnusedShortcutsAreUnpinned() {
+        val pinned = mapOf("k1" to "a", "k2" to "b")
+        assertEquals(null, keptShortcuts(pinned, setOf("k1", "k2", "x")))
+        assertEquals(listOf("b"), keptShortcuts(pinned, setOf("k2")))
+        assertEquals(emptyList<String>(), keptShortcuts(pinned, emptySet()))
+    }
 }

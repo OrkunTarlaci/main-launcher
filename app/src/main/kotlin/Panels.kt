@@ -161,7 +161,9 @@ fun FavoritesPanel(state: HomeState, all: List<AppEntry>) {
 @Composable
 fun SidePanel(state: HomeState, byKey: Map<String, AppEntry>, listen: () -> Unit) {
     val s = LocalSettings.current
-    val items = remember(s.side, s.folders, byKey) { resolve(s.side.orEmpty(), byKey, s.folders) }
+    val widgets = LocalContext.current.app.widgets
+    val revision by widgets.revision.collectAsStateWithLifecycle()
+    val items = remember(s.side, s.folders, byKey, revision) { resolve(s.side.orEmpty(), byKey, s.folders, widgets::label) }
     val slots = arranged(state, Zone.SIDE, Place.SIDE, items) { at, count -> gridIndex(state.zones[Zone.SIDE]!!.box(), at, 4, count) }
     Column(Modifier.fillMaxSize()) {
         SearchBar({ state.open(Panel.SEARCH) }, listen)

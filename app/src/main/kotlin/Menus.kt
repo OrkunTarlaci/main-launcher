@@ -60,7 +60,8 @@ fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area)
                 .verticalScroll(rememberScrollState()).padding(8.dp),
         ) {
             when (popup) {
-                is Popup.AppMenu -> AppMenu(popup.entry, close)
+                is Popup.AppMenu -> if (popup.entry.shortcut == null) AppMenu(popup.entry, close) else ShortcutMenu(popup.entry, close)
+                is Popup.LiveMenu -> LiveMenu(popup.item, close)
                 is Popup.FolderView -> FolderView(state, popup.id, byKey)
                 Popup.HomeMenu -> HomeMenu(state, addWidget, perform)
                 Popup.ClockMenu -> ClockSizes()
@@ -119,6 +120,53 @@ private fun AppMenu(entry: AppEntry, close: () -> Unit) {
     MenuRow(Rounded.Delete, "Kaldır", Ink.dot) {
         close()
         app.apps.uninstall(entry)
+    }
+}
+
+@Composable
+private fun ShortcutMenu(entry: AppEntry, close: () -> Unit) {
+    val app = LocalContext.current.app
+    val s = LocalSettings.current
+    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(entry, 40.dp)
+        Label(entry.label, Modifier.padding(start = 14.dp), size = 18, weight = FontWeight.Medium, lines = 1)
+    }
+    if (entry.key !in s.side.orEmpty()) MenuRow(Rounded.Add, "Yan panele ekle") {
+        close()
+        app.settings.update { it.copy(side = it.side.orEmpty() + entry.key) }
+    }
+    if (entry.key !in s.dock.orEmpty()) MenuRow(Rounded.Add, "Kenar sütununa ekle") {
+        close()
+        app.settings.update { it.copy(dock = it.dock.orEmpty() + entry.key) }
+    }
+    MenuRow(Rounded.Delete, "Simgeyi kaldır", Ink.dot) {
+        close()
+        app.settings.update { v -> v.without(entry.key).let { it.copy(folders = it.folders.map { f -> f.copy(apps = f.apps - entry.key) }) } }
+        app.widgetItems.update { all -> all.filter { it.app != entry.key } }
+        app.apps.releaseUnused()
+    }
+}
+
+@Composable
+private fun LiveMenu(item: Item.Live, close: () -> Unit) {
+    val app = LocalContext.current.app
+    val key = item.key
+    val inDock = key in LocalSettings.current.dock.orEmpty()
+    val info = app.widgets.info(item.id)
+    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        WidgetPreview(item.id, 40.dp)
+        Label(item.label, Modifier.padding(start = 14.dp), size = 18, weight = FontWeight.Medium, lines = 1)
+    }
+    if (inDock) MenuRow(Rounded.Add, "Yan panele taşı") {
+        close()
+        app.settings.update { v -> v.without(key).let { it.copy(side = it.side.orEmpty() + key) } }
+    } else if (info != null && app.widgets.fitsDock(info)) MenuRow(Rounded.Add, "Kenar sütununa taşı") {
+        close()
+        app.settings.update { v -> v.without(key).let { it.copy(dock = it.dock.orEmpty() + key) } }
+    }
+    MenuRow(Rounded.Delete, "Kaldır", Ink.dot) {
+        close()
+        app.widgets.remove(item.id)
     }
 }
 

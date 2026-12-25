@@ -37,15 +37,16 @@ class Icons(private val app: App) {
 
     suspend fun load(entry: AppEntry, shape: IconShape): ImageBitmap? = withContext(decoding) {
         peek(entry, shape) ?: runCatching {
-            val drawable = launcherApps.resolveActivity(Intent().setComponent(entry.component), entry.user)
-                ?.getIcon(density.densityDpi)
+            val drawable = (if (entry.shortcut != null) app.apps.shortcutInfo(entry)?.let { launcherApps.getShortcutIconDrawable(it, density.densityDpi) }
+            else launcherApps.resolveActivity(Intent().setComponent(entry.component), entry.user)
+                ?.getIcon(density.densityDpi))
                 ?: app.packageManager.defaultActivityIcon
             draw(drawable, pixels(), shape).asImageBitmap().also { cache.put(id(entry, shape), it) }
         }.getOrNull()
     }
 
     fun forget(packageName: String) =
-        cache.snapshot().keys.filter { it.startsWith("$packageName/") }.forEach { cache.remove(it) }
+        cache.snapshot().keys.filter { it.removePrefix(SHORTCUT_PREFIX).startsWith("$packageName/") }.forEach { cache.remove(it) }
 
     fun clear() = cache.evictAll()
     fun trim() = cache.trimToSize(4 * 1024)

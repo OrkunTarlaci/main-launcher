@@ -81,6 +81,8 @@ data class Settings(
     val folders: List<Folder> = emptyList(),
 )
 
+fun Settings.without(key: String) = copy(dock = dock?.minus(key), side = side?.minus(key))
+
 val json = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
