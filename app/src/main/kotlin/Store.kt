@@ -27,7 +27,7 @@ enum class WebEngine(val title: String, val url: String) {
 enum class Action(val title: String) {
     NONE("Hiçbir şey"),
     LIST("Uygulama listesi"),
-    FAVORITES("Sık kullanılanlar"),
+    FAVORITES("Üst panel"),
     SIDE("Yan panel"),
     WIDGETS("Widget sayfası"),
     SEARCH("Arama"),
@@ -52,8 +52,6 @@ data class Settings(
     val dockListButton: Boolean = true,
     val listColumns: Int = 4,
     val listLetters: Boolean = true,
-    val favoriteColumns: Int = 4,
-    val favoriteRows: Int = 6,
     val searchContacts: Boolean = true,
     val searchWeb: Boolean = true,
     val webEngine: WebEngine = WebEngine.GOOGLE,
@@ -75,8 +73,6 @@ data class Settings(
     /** null: henüz seçilmedi, ilk açılışta varsayılanlar konur. */
     val dock: List<String>? = null,
     val side: List<String>? = null,
-    /** Elle sabitlenenler; kalan yerler kullanım sırasıyla dolar. */
-    val favorites: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val folders: List<Folder> = emptyList(),
 )

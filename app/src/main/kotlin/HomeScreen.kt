@@ -142,7 +142,7 @@ fun HomeScreen(state: HomeState, perform: (Action) -> Unit, addWidget: (Area) ->
             HomeContent(state, byKey, act, listen)
         }
         PanelLayer(state, Panel.LIST, warm) { AppListPanel(state, all, listen) }
-        PanelLayer(state, Panel.FAVORITES, warm) { FavoritesPanel(state, all) }
+        PanelLayer(state, Panel.FAVORITES, warm) { TopPanel(state, byKey) { addWidget(Area.TOP) } }
         PanelLayer(state, Panel.SIDE, warm) { SidePanel(state, byKey, listen) }
         PanelLayer(state, Panel.WIDGETS, warm) { WidgetPage(state) { addWidget(Area.PAGE) } }
         if (state.panel == Panel.SEARCH) PanelLayer(state, Panel.SEARCH, true) { SearchPanel(state, all, listen) }
@@ -205,7 +205,9 @@ private fun HomeContent(state: HomeState, byKey: Map<String, AppEntry>, perform:
             if (s.dockSide == DockSide.LEFT) SideDock(state, dock)
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 28.dp, end = 12.dp)) {
                 Clock(state)
-                HomeWidgets(state, byKey, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
+                FreeGrid(state, Area.HOME, byKey, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
+                    Label("Widget eklemek için boş yere basılı tut", Modifier.align(Alignment.Center), size = 14, color = Ink.soft, align = TextAlign.Center)
+                }
             }
             if (s.dockSide == DockSide.RIGHT) SideDock(state, dock)
         }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons.Rounded
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.Widgets
@@ -50,7 +51,7 @@ import kotlinx.coroutines.withContext
  */
 class PinActivity : ComponentActivity() {
     private enum class Target(val done: String) {
-        SIDE("Yan panele eklendi"), DOCK("Kenar sütununa eklendi"), HOME("Ana ekrana eklendi"), PAGE("Widget sayfasına eklendi")
+        SIDE("Yan panele eklendi"), TOP("Üst panele eklendi"), DOCK("Kenar sütununa eklendi"), HOME("Ana ekrana eklendi"), PAGE("Widget sayfasına eklendi")
     }
 
     private lateinit var request: LauncherApps.PinItemRequest
@@ -85,6 +86,7 @@ class PinActivity : ComponentActivity() {
                 }
                 Sheet(name, image) {
                     if (widget == null || app.widgets.fitsSide(widget)) MenuRow(Rounded.ViewSidebar, "Yan panel") { choose(Target.SIDE) }
+                    MenuRow(Rounded.KeyboardArrowDown, "Üst panel") { choose(Target.TOP) }
                     if (widget == null || app.widgets.fitsDock(widget)) MenuRow(Rounded.MoreVert, "Kenar sütunu") { choose(Target.DOCK) }
                     MenuRow(Rounded.Home, "Ana ekran") { choose(Target.HOME) }
                     if (widget != null) MenuRow(Rounded.Widgets, "Widget sayfası") { choose(Target.PAGE) }
@@ -136,20 +138,18 @@ class PinActivity : ComponentActivity() {
 
     private fun addShortcut() {
         val entry = app.apps.entry(request.shortcutInfo!!)
-        if (target == Target.HOME) {
-            // Tam yeri sonra sürüklenerek seçilir; önce boş bir yere konur.
-            val spot = firstFree(WidgetItem(app.widgets.newAppId(), Area.HOME, 0, 0, APP_CELLS, APP_CELLS, entry.key), app.widgets.live(), HOME_COLUMNS, app.widgets.homeRows)
-                ?: return tell("Ana ekranda yer yok")
-            if (!accept(null)) return
-            app.widgetItems.update { all -> all.filter { it.app != entry.key } + spot }
-        } else {
-            if (!accept(null)) return
-            app.settings.update {
-                if (target == Target.SIDE) it.copy(side = it.side.orEmpty() - entry.key + entry.key) else it.copy(dock = it.dock.orEmpty() - entry.key + entry.key)
-            }
+        if (!accept(null)) return
+        val placed = when (target) {
+            Target.HOME -> app.widgets.placeApp(entry.key, Area.HOME)
+            Target.TOP -> app.widgets.placeApp(entry.key, Area.TOP)
+            else -> false
         }
+        // Yer kalmadıysa simge kaybolmasın, yan panele konsun.
+        val done = if (target == Target.DOCK || placed) target else Target.SIDE
+        if (done == Target.DOCK) app.settings.update { it.copy(dock = it.dock.orEmpty() - entry.key + entry.key) }
+        if (done == Target.SIDE) app.settings.update { it.copy(side = it.side.orEmpty() - entry.key + entry.key) }
         app.apps.refresh()
-        tell(target.done)
+        tell(if (done == target) done.done else "Burada yer yok, yan panele eklendi")
         finish()
     }
 
@@ -177,10 +177,13 @@ class PinActivity : ComponentActivity() {
         val done = when (target) {
             Target.SIDE -> target.also { app.settings.update { it.copy(side = it.side.orEmpty() + key) } }
             Target.DOCK -> target.also { app.settings.update { it.copy(dock = it.dock.orEmpty() + key) } }
-            Target.HOME, Target.PAGE ->
-                if (app.widgets.place(id, info, if (target == Target.HOME) Area.HOME else Area.PAGE) == Area.HOME) Target.HOME else Target.PAGE
+            else -> when (app.widgets.place(id, info, when (target) { Target.HOME -> Area.HOME; Target.TOP -> Area.TOP; else -> Area.PAGE })) {
+                Area.HOME -> Target.HOME
+                Area.TOP -> Target.TOP
+                Area.PAGE -> Target.PAGE
+            }
         }
-        tell(if (done == target) done.done else "Ana ekranda yer yok, widget sayfasına eklendi")
+        tell(if (done == target) done.done else "Burada yer yok, widget sayfasına eklendi")
         finish()
     }
 

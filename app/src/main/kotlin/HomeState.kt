@@ -51,6 +51,8 @@ sealed interface Popup {
     data class AppMenu(val entry: AppEntry) : Popup
     data class LiveMenu(val item: Item.Live) : Popup
     data class FolderView(val id: String) : Popup
+    data object AddToTop : Popup
+    data object TopMenu : Popup
     data object HomeMenu : Popup
     data object ClockMenu : Popup
 }
@@ -72,8 +74,8 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
     var finger = Offset.Zero
     val zones = HashMap<Zone, LayoutCoordinates>()
     val slots = HashMap<Zone, Slots>()
-    /** Ana ekran ızgarasında sürüklenenin konacağı yer; ızgara çizilince atanır. */
-    var spot: (Drag) -> WidgetItem? = { null }
+    /** Serbest ızgaralarda sürüklenenin konacağı yer; ızgara çizilince atanır. */
+    val spots = HashMap<Zone, (Drag) -> WidgetItem?>()
     var editing by mutableStateOf<Int?>(null)
     var query by mutableStateOf("")
     var size = IntSize(1, 1)
@@ -104,8 +106,8 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
     fun zone(): Zone? {
         val at = drag?.at ?: return null
         val open = when (active) {
-            Panel.SIDE -> listOf(Zone.TO_HOME, Zone.SIDE)
-            Panel.FAVORITES -> listOf(Zone.TO_HOME, Zone.FAVORITES)
+            Panel.SIDE -> listOf(Zone.TO_HOME, Zone.SECOND, Zone.SIDE)
+            Panel.FAVORITES -> listOf(Zone.TO_HOME, Zone.SECOND, Zone.FAVORITES)
             null -> listOf(Zone.PIN, Zone.SECOND, Zone.DOCK, Zone.HOME)
             else -> emptyList()
         }

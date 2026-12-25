@@ -88,7 +88,8 @@ fun isNewer(tag: String, current: String): Boolean {
     return false
 }
 
-enum class Area { HOME, PAGE }
+/** HOME ve TOP ekran boyu kadar sabit, PAGE aşağı doğru uzar. */
+enum class Area { HOME, PAGE, TOP }
 
 @Serializable
 data class WidgetItem(
@@ -168,11 +169,11 @@ fun resized(from: WidgetItem, to: WidgetItem, all: List<WidgetItem>, cols: Int, 
  * uygulamanın eski yeri dolmuşsa onu da kaydırır.
  * Kayda yazılmaz, yer açılınca herkes eski yerine döner.
  */
-fun settle(items: List<WidgetItem>, cols: Int, rows: Int): List<WidgetItem> {
+fun settle(items: List<WidgetItem>, cols: Int, rows: Int, area: Area = Area.HOME): List<WidgetItem> {
     val out = items.toMutableList()
     for (i in out.indices) {
         val item = out[i]
-        if (item.area != Area.HOME || fits(item, out.take(i), cols, rows)) continue
+        if (item.area != area || fits(item, out.take(i), cols, rows)) continue
         nearestFree(item.copy(h = item.h.coerceAtMost(rows)), out, cols, rows)?.let { out[i] = it }
     }
     return out
@@ -192,16 +193,6 @@ fun moveBefore(list: List<String>, key: String, before: String?): List<String> {
     val rest = list - key
     val at = if (before == null) -1 else rest.indexOf(before)
     return if (at < 0) rest + key else rest.take(at) + key + rest.drop(at)
-}
-
-/**
- * Sık kullanılanlarda elle sıralama. [others] ekranda görünen diğer öğelerdir. Bırakılan yere kadar olanlar
- * sabitlenir; yoksa kullanım sırası değişince öğe bırakıldığı yerden kayardı.
- */
-fun pinAt(others: List<String>, pinned: List<String>, key: String, index: Int): List<String> {
-    val order = others.take(index) + key + others.drop(index)
-    val lastPinned = order.indexOfLast { it in pinned || it == key }
-    return order.take(lastPinned + 1) + (pinned - order.toSet())
 }
 
 fun firstFree(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int?): WidgetItem? {

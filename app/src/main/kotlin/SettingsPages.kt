@@ -61,21 +61,15 @@ fun PageContent(page: Page) {
             Note("Gizlenen uygulama listede çıkmaz. Aramada tam adını yazınca bulunur.")
             ItemsEditor(s.hidden.toList(), folders = false, ordered = false) { f -> store.update { it.copy(hidden = f(it.hidden.toList()).toSet()) } }
         }
-        Page.FAVORITES -> {
-            StepRow("Sütun sayısı", s.favoriteColumns, 3..5) { v -> store.update { it.copy(favoriteColumns = v) } }
-            StepRow("Satır sayısı", s.favoriteRows, 3..8) { v -> store.update { it.copy(favoriteRows = v) } }
-            Note("Sürükleyip bıraktıkların yerinde kalır. Diğerleri bu launcher'dan ne kadar açtığına göre sıralanır; bu bilgi telefondan çıkmaz.")
-            ActionRow("Sıralamayı sıfırla") {
-                context.app.usage.update { emptyMap() }
-                store.update { it.copy(favorites = emptyList()) }
-                context.fail("Sıralama sıfırlandı")
-            }
-        }
         Page.SEARCH -> {
             SwitchRow("Kişilerde ara", s.searchContacts) { v -> store.update { it.copy(searchContacts = v) } }
             if (s.searchContacts) ContactsPermission()
             SwitchRow("Web'de ara", s.searchWeb) { v -> store.update { it.copy(searchWeb = v) } }
             if (s.searchWeb) ChoiceRow("Arama motoru", WebEngine.entries, s.webEngine, { it.title }) { v -> store.update { it.copy(webEngine = v) } }
+            ActionRow("Arama sıralamasını sıfırla", "Çok açtığın uygulamalar aramada öne gelir. Bu bilgi telefondan çıkmaz.") {
+                context.app.usage.update { emptyMap() }
+                context.tell("Sıralama sıfırlandı")
+            }
         }
         Page.DESKTOP -> {
             SwitchRow("Duvar kâğıdını göster", s.wallpaper, "Kapalıyken zemin tam siyahtır, AMOLED ekranda daha az pil harcar") { v ->
@@ -192,7 +186,7 @@ private fun ItemsEditor(
 }
 
 @Composable
-private fun CheckRow(item: Item, on: Boolean, onClick: () -> Unit) = Row(
+fun CheckRow(item: Item, on: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).height(56.dp).padding(horizontal = 20.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {

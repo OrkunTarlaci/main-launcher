@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons.Rounded
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.ViewSidebar
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -52,54 +56,58 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 
+/** Uygulama ve widget'ların istenen yere konduğu alan: ana ekran ve üst panel. */
 @Composable
-fun HomeWidgets(state: HomeState, byKey: Map<String, AppEntry>, modifier: Modifier) = BoxWithConstraints(modifier.zone(state, Zone.HOME)) {
-    val app = LocalContext.current.app
-    val s = LocalSettings.current
-    val stored by app.widgetItems.flow.collectAsStateWithLifecycle()
-    val px = with(LocalDensity.current) { cell(maxWidth).toPx() }
-    val cell = cell(maxWidth)
-    val rows = (maxHeight / cell).toInt().coerceAtLeast(1)
-    val items = remember(stored, rows, byKey, s.folders) {
-        app.widgets.homeRows = rows
-        app.widgets.live()
-    }
-    SideEffect {
-        app.widgets.homeCell = cell.value
-        state.spot = { drag ->
-            state.zones[Zone.HOME]?.takeIf { it.isAttached }?.box()?.let { area ->
-                val key = drag.item.key
-                val live = (drag.item as? Item.Live)?.let { l -> app.widgets.info(l.id)?.let { app.widgets.sized(l.id, it, Area.HOME) } }
-                val w = live?.w ?: APP_CELLS
-                val h = live?.h ?: APP_CELLS
-                val x = ((drag.at.x - area.left) / px - w / 2f).roundToInt()
-                val y = ((drag.at.y - area.top) / px - h / 2f).roundToInt()
-                val others = app.widgets.live().filter { it.app != key }
-                val wanted = live?.copy(x = x, y = y) ?: WidgetItem(app.widgets.newAppId(), Area.HOME, x, y, APP_CELLS, APP_CELLS, key)
-                // Uygulamalar birbiriyle hizalı dursun diye önce yarım ikon adımıyla ara.
-                nearestFree(wanted, others, HOME_COLUMNS, rows, APP_CELLS / 2) ?: nearestFree(wanted, others, HOME_COLUMNS, rows)
+fun FreeGrid(
+    state: HomeState, area: Area, byKey: Map<String, AppEntry>, modifier: Modifier, empty: @Composable BoxScope.() -> Unit,
+) {
+    val zone = if (area == Area.HOME) Zone.HOME else Zone.FAVORITES
+    val place = if (area == Area.HOME) Place.HOME else Place.FAVORITES
+    BoxWithConstraints(modifier.zone(state, zone)) {
+        val app = LocalContext.current.app
+        val s = LocalSettings.current
+        val stored by app.widgetItems.flow.collectAsStateWithLifecycle()
+        val columns = app.widgets.columnsOf(area)
+        val cell = maxWidth / columns
+        val px = with(LocalDensity.current) { cell.toPx() }
+        val rows = (maxHeight / cell).toInt().coerceAtLeast(1)
+        val items = remember(stored, rows, byKey, s.folders) {
+            if (area == Area.HOME) app.widgets.homeRows = rows else app.widgets.topRows = rows
+            app.widgets.live().filter { it.area == area }
+        }
+        SideEffect {
+            if (area == Area.HOME) app.widgets.homeCell = cell.value else app.widgets.topCell = cell.value
+            state.spots[zone] = { drag ->
+                state.zones[zone]?.takeIf { it.isAttached }?.box()?.let { box ->
+                    val key = drag.item.key
+                    val live = (drag.item as? Item.Live)?.let { l -> app.widgets.info(l.id)?.let { app.widgets.sized(l.id, it, area) } }
+                    val w = live?.w ?: APP_CELLS
+                    val h = live?.h ?: APP_CELLS
+                    val x = ((drag.at.x - box.left) / px - w / 2f).roundToInt()
+                    val y = ((drag.at.y - box.top) / px - h / 2f).roundToInt()
+                    val others = app.widgets.live().filter { it.area != area || it.app != key }
+                    val wanted = live?.copy(x = x, y = y) ?: WidgetItem(app.widgets.newAppId(), area, x, y, APP_CELLS, APP_CELLS, key)
+                    // Uygulamalar birbiriyle hizalı dursun diye önce yarım ikon adımıyla ara.
+                    nearestFree(wanted, others, columns, rows, APP_CELLS / 2) ?: nearestFree(wanted, others, columns, rows)
+                }
             }
         }
+        // Düzenlenen widget ve çubuğu uygulamaların önünde dursun.
+        WidgetGrid(state, items, cell, Modifier.zIndex(if (state.editing != null) 1f else 0f))
+        items.filter { it.app != null }.forEach { i ->
+            val item = remember(i.app, byKey, s.folders) { resolve(listOf(i.app!!), byKey, s.folders).firstOrNull() }
+            if (item != null && !(state.drag?.from == place && state.drag?.item?.key == i.app)) Box(
+                Modifier.offset(cell * i.x, cell * i.y).size(cell * i.w, cell * i.h), Alignment.Center,
+            ) { Tile(state, item, from = place) }
+        }
+        val spot by remember { derivedStateOf { state.drag?.takeIf { state.zone() == zone }?.let { state.spots[zone]?.invoke(it) } } }
+        spot?.let { Gap(Modifier.offset(cell * it.x, cell * it.y).size(cell * it.w, cell * it.h).padding(4.dp)) }
+        if (items.isEmpty() && state.drag == null) empty()
     }
-    // Düzenlenen widget ve çubuğu uygulamaların önünde dursun.
-    WidgetGrid(state, items.filter { it.area == Area.HOME }, cell, Modifier.zIndex(if (state.editing != null) 1f else 0f))
-    items.filter { it.app != null }.forEach { i ->
-        val item = remember(i.app, byKey, s.folders) { resolve(listOf(i.app!!), byKey, s.folders).firstOrNull() }
-        if (item != null && !(state.drag?.from == Place.HOME && state.drag?.item?.key == i.app)) Box(
-            Modifier.offset(cell * i.x, cell * i.y).size(cell * i.w, cell * i.h), Alignment.Center,
-        ) { Tile(state, item, from = Place.HOME) }
-    }
-    val spot by remember { derivedStateOf { state.drag?.takeIf { state.zone() == Zone.HOME }?.let { state.spot(it) } } }
-    spot?.let { Gap(Modifier.offset(cell * it.x, cell * it.y).size(cell * it.w, cell * it.h).padding(4.dp)) }
-    if (items.none { it.area == Area.HOME } && state.drag == null) Label(
-        "Widget eklemek için boş yere basılı tut", Modifier.align(Alignment.Center), size = 14, color = Ink.soft, align = TextAlign.Center,
-    )
 }
 
-/** Ana ekrana konan uygulamanın kenarı, hücre. */
+/** Serbest alana konan uygulamanın kenarı, hücre. */
 const val APP_CELLS = 6
-
-private fun cell(width: Dp) = width / HOME_COLUMNS
 
 @Composable
 fun WidgetPage(state: HomeState, add: () -> Unit) {
@@ -200,7 +208,7 @@ private fun PlacedWidget(state: HomeState, item: WidgetItem, cell: Dp, revision:
             )
             // Çubuk widget'ı kapatmasın: üstte yer varsa üstte, yoksa altta durur.
             val above = cell * item.y >= BAR
-            val below = item.area == Area.PAGE || cell * (app.widgets.homeRows - item.y - item.h) >= BAR
+            val below = app.widgets.rowsOf(item.area).let { it == null || cell * (it - item.y - item.h) >= BAR }
             val bar = when {
                 above -> Modifier.align(Alignment.TopCenter).offset(y = -BAR)
                 below -> Modifier.align(Alignment.BottomCenter).offset(y = BAR)
@@ -259,8 +267,15 @@ private fun EditBar(state: HomeState, item: WidgetItem, info: AppWidgetProviderI
             state.editing = null
             app.widgets.remove(item.id)
         }
-        IconButton(Rounded.SwapHoriz, if (item.area == Area.HOME) "Widget sayfasına taşı" else "Ana ekrana taşı") {
-            if (app.widgets.moveToOther(item)) state.editing = null else app.fail("Ana ekranda bu boyuta yer yok")
+        fun move(to: Area, name: String) {
+            if (app.widgets.moveTo(item, to)) state.editing = null else app.fail("$name bu boyuta yer yok")
+        }
+        if (item.area != Area.HOME) IconButton(Rounded.Home, "Ana ekrana taşı") { move(Area.HOME, "Ana ekranda") }
+        if (item.area != Area.TOP) IconButton(Rounded.KeyboardArrowDown, "Üst panele taşı") { move(Area.TOP, "Üst panelde") }
+        if (item.area != Area.PAGE) IconButton(Rounded.Widgets, "Widget sayfasına taşı") { move(Area.PAGE, "Widget sayfasında") }
+        if (info != null && app.widgets.fitsSide(info)) IconButton(Rounded.ViewSidebar, "Yan panele taşı") {
+            state.editing = null
+            app.widgets.toSide(item.id)
         }
         val canConfigure = info?.configure != null && info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
         if (canConfigure && activity != null) IconButton(Rounded.Settings, "Widget ayarları") {

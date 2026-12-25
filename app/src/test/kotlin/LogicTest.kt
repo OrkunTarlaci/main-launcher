@@ -125,12 +125,6 @@ class LogicTest {
         assertEquals("komşu kaldırılmışsa sona", listOf("a", "b", "c", "x"), moveBefore(l, "x", "yok"))
     }
 
-    @Test fun sikKullanilanBirakildigiYerdeKalir() {
-        assertEquals(listOf("a", "x"), pinAt(listOf("a", "b", "c"), emptyList(), "x", 1))
-        assertEquals(listOf("x", "a", "b"), pinAt(listOf("a", "b", "c"), listOf("a", "b"), "x", 0))
-        assertEquals("ekranda olmayan sabit kaybolmaz", listOf("x", "z"), pinAt(listOf("a"), listOf("z"), "x", 0))
-    }
-
     @Test fun tasmaVeCakismaReddedilir() {
         val all = listOf(w(1, 0, 0, 2, 2))
         assertFalse(fits(w(2, 1, 1, 2, 2), all, 8, null))
@@ -149,5 +143,14 @@ class LogicTest {
         assertEquals(null, keptShortcuts(pinned, setOf("k1", "k2", "x")))
         assertEquals(listOf("b"), keptShortcuts(pinned, setOf("k2")))
         assertEquals(emptyList<String>(), keptShortcuts(pinned, emptySet()))
+    }
+
+    @Test fun ustPanelAnaEkrandanBagimsizYerlesir() {
+        val all = listOf(w(1, 0, 0, 8, 4, Area.HOME), w(-1, 0, 0, 2, 2, Area.TOP), w(2, 1, 1, 4, 4, Area.TOP))
+        val out = settle(all, 8, 12, Area.TOP)
+        assertEquals("ana ekran değişmez", all[0], out.first { it.id == 1 })
+        val top = out.filter { it.area == Area.TOP }
+        assertEquals(2, top.size)
+        assertTrue(fits(top[1], listOf(top[0]), 8, 12))
     }
 }

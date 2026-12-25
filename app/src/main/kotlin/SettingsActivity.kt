@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -57,7 +56,6 @@ enum class Page(val title: String, val icon: ImageVector) {
     HOME("Ana ekran", Rounded.Home),
     DOCK("Alt Panel", Rounded.GridView),
     LIST("Uygulama Listesi", Rounded.Apps),
-    FAVORITES("Sık Kullanılanlar", Rounded.Star),
     SEARCH("Ara", Rounded.Search),
     DESKTOP("Masaüstü", Rounded.Wallpaper),
     LOOK("Görünüm", Rounded.Palette),
@@ -70,7 +68,7 @@ enum class Page(val title: String, val icon: ImageVector) {
 }
 
 private val groups = listOf(
-    "Ekran" to listOf(Page.HOME, Page.DOCK, Page.LIST, Page.FAVORITES, Page.SEARCH, Page.DESKTOP),
+    "Ekran" to listOf(Page.HOME, Page.DOCK, Page.LIST, Page.SEARCH, Page.DESKTOP),
     "Kişiselleştirme" to listOf(Page.LOOK, Page.DOTS, Page.FOLDERS, Page.GESTURES, Page.MOTION),
     "Diğer" to listOf(Page.SIDE, Page.UPDATE),
 )

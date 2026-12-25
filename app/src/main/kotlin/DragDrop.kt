@@ -137,10 +137,12 @@ fun DragLayer(state: HomeState) {
         Modifier.zIndex(2f).fillMaxWidth().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 12.dp).height(56.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (inPanel) Pill("Ana ekrana götür", zone == Zone.TO_HOME, Modifier.weight(1f).zone(state, Zone.TO_HOME))
+        if (inPanel) {
+            Pill("Ana ekrana götür", zone == Zone.TO_HOME, Modifier.weight(1f).zone(state, Zone.TO_HOME))
+            Pill("Kaldır", zone == Zone.SECOND, Modifier.weight(1f).zone(state, Zone.SECOND))
+        }
         else {
-            // Sık kullanılanlar yalnızca uygulama tutar; klasör oraya bırakılamaz.
-            if (drag.item is Item.Single && drag.item.entry.shortcut == null) Pill("Sık kullanılanlar", zone == Zone.PIN, Modifier.weight(1f).zone(state, Zone.PIN))
+            Pill("Üst panel", zone == Zone.PIN, Modifier.weight(1f).zone(state, Zone.PIN))
             val second = if (drag.from == Place.DOCK || drag.from == Place.HOME) "Kaldır" else "Yan panel"
             Pill(second, zone == Zone.SECOND, Modifier.weight(1f).zone(state, Zone.SECOND))
         }
@@ -164,13 +166,14 @@ fun App.drop(state: HomeState) {
     val zone = state.zone()
     val slots = state.slots[zone]
     val before = slots?.let { it.keys.getOrNull(it.index(drag.at)) }
-    val spot = if (zone == Zone.HOME) state.spot(drag) else null
+    val inPanel = state.active != null
+    val spot = if (zone == Zone.HOME || zone == Zone.FAVORITES) state.spots[zone]?.invoke(drag) else null
     state.drag = null
-    widgetIdOf(key)?.let { return dropLive(it, drag.from, zone, before, spot) }
+    widgetIdOf(key)?.let { return dropLive(it, drag.from, inPanel, zone, before, spot) }
 
     fun leave() {
         if (drag.from == Place.DOCK) settings.update { it.copy(dock = it.dock.orEmpty() - key) }
-        if (drag.from == Place.HOME) widgetItems.update { all -> all.filter { it.app != key } }
+        if (drag.from == Place.HOME) widgets.removeApp(key, Area.HOME)
     }
     when (zone) {
         Zone.DOCK -> {
@@ -179,36 +182,45 @@ fun App.drop(state: HomeState) {
         }
         Zone.HOME -> if (spot == null) tell("Ana ekranda yer yok") else {
             if (drag.from == Place.DOCK) leave()
-            widgetItems.update { all -> all.filter { it.app != key } + spot }
+            widgets.removeApp(key, Area.HOME)
+            widgetItems.update { it + spot }
         }
         Zone.PIN -> {
-            leave()
-            settings.update { it.copy(favorites = moveBefore(it.favorites, key, null)) }
-            tell("Sık kullanılanlara eklendi")
+            if (widgets.placeApp(key, Area.TOP)) {
+                leave()
+                tell("Üst panele eklendi")
+            } else tell("Üst panelde yer yok")
         }
-        Zone.SECOND -> if (drag.from == Place.DOCK || drag.from == Place.HOME) leave() else {
+        Zone.SECOND -> if (inPanel) {
+            if (drag.from == Place.SIDE) settings.update { it.copy(side = it.side.orEmpty() - key) } else widgets.removeApp(key, Area.TOP)
+        } else if (drag.from == Place.DOCK || drag.from == Place.HOME) leave() else {
             settings.update { it.copy(side = moveBefore(it.side.orEmpty(), key, null)) }
             tell("Yan panele eklendi")
         }
         Zone.SIDE -> settings.update { it.copy(side = moveBefore(it.side.orEmpty(), key, before)) }
-        Zone.FAVORITES -> if (slots != null) settings.update { it.copy(favorites = pinAt(slots.keys, it.favorites, key, slots.index(drag.at))) }
+        Zone.FAVORITES -> if (spot == null) tell("Üst panelde yer yok") else {
+            widgets.removeApp(key, Area.TOP)
+            widgetItems.update { it + spot }
+        }
         Zone.TO_HOME, null -> Unit
     }
     apps.releaseUnused()
 }
 
 /** Widget tek yerde durabilir; bu yüzden kopyalanmaz, hep taşınır. */
-private fun App.dropLive(id: Int, from: Place, zone: Zone?, before: String?, spot: WidgetItem?) {
+private fun App.dropLive(id: Int, from: Place, inPanel: Boolean, zone: Zone?, before: String?, spot: WidgetItem?) {
     val key = widgetKey(id)
     when (zone) {
         Zone.DOCK -> if (widgets.info(id)?.let(widgets::fitsDock) != true) tell("Bu widget sütuna sığmıyor")
-        else settings.update { it.copy(dock = moveBefore(it.dock.orEmpty(), key, before), side = it.side?.minus(key)) }
-        Zone.SIDE -> settings.update { it.copy(side = moveBefore(it.side.orEmpty(), key, before), dock = it.dock?.minus(key)) }
+        else settings.update { v -> v.without(key).let { it.copy(dock = moveBefore(v.dock.orEmpty(), key, before)) } }
+        Zone.SIDE -> settings.update { v -> v.without(key).let { it.copy(side = moveBefore(v.side.orEmpty(), key, before)) } }
+        Zone.PIN -> tell(if (widgets.release(id, Area.TOP)) "Üst panele eklendi" else "Üst panelde yer yok")
         Zone.HOME -> if (spot == null) tell("Ana ekranda yer yok") else {
             widgetItems.update { all -> all.filter { it.id != id } + spot }
             settings.update { it.without(key) }
         }
-        Zone.SECOND -> if (from == Place.DOCK) widgets.remove(id)
+        Zone.SECOND -> if (inPanel || from == Place.DOCK) widgets.remove(id)
+        else settings.update { v -> v.without(key).let { it.copy(side = it.side.orEmpty() + key) } }
         else -> Unit
     }
 }

@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,7 +25,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -41,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area) -> Unit, perform: (Action) -> Unit) {
@@ -63,6 +67,14 @@ fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area)
                 is Popup.AppMenu -> if (popup.entry.shortcut == null) AppMenu(popup.entry, close) else ShortcutMenu(popup.entry, close)
                 is Popup.LiveMenu -> LiveMenu(popup.item, close)
                 is Popup.FolderView -> FolderView(state, popup.id, byKey)
+                Popup.AddToTop -> AddToTop(close)
+                Popup.TopMenu -> {
+                    MenuRow(Rounded.Add, "Uygulama ekle") { state.popup = Popup.AddToTop }
+                    MenuRow(Rounded.Widgets, "Widget ekle") {
+                        close()
+                        addWidget(Area.TOP)
+                    }
+                }
                 Popup.HomeMenu -> HomeMenu(state, addWidget, perform)
                 Popup.ClockMenu -> ClockSizes()
             }
@@ -104,10 +116,10 @@ private fun AppMenu(entry: AppEntry, close: () -> Unit) {
         close()
         app.settings.update { it.copy(side = it.side.orEmpty().let { d -> if (inSide) d - entry.key else d + entry.key }) }
     }
-    val pinned = entry.key in s.favorites
-    MenuRow(Rounded.PushPin, if (pinned) "Sık kullanılanlardan sabitlemeyi kaldır" else "Sık kullanılanlara sabitle") {
+    val pinned = entry.key in topApps()
+    MenuRow(if (pinned) Rounded.Remove else Rounded.Add, if (pinned) "Üst panelden çıkar" else "Üst panele ekle") {
         close()
-        app.settings.update { it.copy(favorites = if (pinned) it.favorites - entry.key else it.favorites + entry.key) }
+        if (pinned) app.widgets.removeApp(entry.key, Area.TOP) else if (!app.widgets.placeApp(entry.key, Area.TOP)) app.tell("Üst panelde yer yok")
     }
     MenuRow(Rounded.VisibilityOff, if (entry.key in s.hidden) "Listede göster" else "Listeden gizle") {
         close()
@@ -135,6 +147,10 @@ private fun ShortcutMenu(entry: AppEntry, close: () -> Unit) {
         close()
         app.settings.update { it.copy(side = it.side.orEmpty() + entry.key) }
     }
+    if (entry.key !in topApps()) MenuRow(Rounded.Add, "Üst panele ekle") {
+        close()
+        if (!app.widgets.placeApp(entry.key, Area.TOP)) app.tell("Üst panelde yer yok")
+    }
     if (entry.key !in s.dock.orEmpty()) MenuRow(Rounded.Add, "Kenar sütununa ekle") {
         close()
         app.settings.update { it.copy(dock = it.dock.orEmpty() + entry.key) }
@@ -151,16 +167,21 @@ private fun ShortcutMenu(entry: AppEntry, close: () -> Unit) {
 private fun LiveMenu(item: Item.Live, close: () -> Unit) {
     val app = LocalContext.current.app
     val key = item.key
-    val inDock = key in LocalSettings.current.dock.orEmpty()
+    val s = LocalSettings.current
     val info = app.widgets.info(item.id)
     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         WidgetPreview(item.id, 40.dp)
         Label(item.label, Modifier.padding(start = 14.dp), size = 18, weight = FontWeight.Medium, lines = 1)
     }
-    if (inDock) MenuRow(Rounded.Add, "Yan panele taşı") {
+    if (key !in s.side.orEmpty()) MenuRow(Rounded.Add, "Yan panele taşı") {
         close()
         app.settings.update { v -> v.without(key).let { it.copy(side = it.side.orEmpty() + key) } }
-    } else if (info != null && app.widgets.fitsDock(info)) MenuRow(Rounded.Add, "Kenar sütununa taşı") {
+    }
+    MenuRow(Rounded.Add, "Üst panele taşı") {
+        close()
+        if (!app.widgets.release(item.id, Area.TOP)) app.tell("Üst panelde yer yok")
+    }
+    if (key !in s.dock.orEmpty() && info != null && app.widgets.fitsDock(info)) MenuRow(Rounded.Add, "Kenar sütununa taşı") {
         close()
         app.settings.update { v -> v.without(key).let { it.copy(dock = it.dock.orEmpty() + key) } }
     }
@@ -185,6 +206,29 @@ private fun FolderView(state: HomeState, id: String, byKey: Map<String, AppEntry
             repeat(4 - line.size) { Box(Modifier.weight(1f)) }
         }
     }
+}
+
+@Composable
+private fun topApps(): Set<String> {
+    val items by LocalContext.current.app.widgetItems.flow.collectAsStateWithLifecycle()
+    return items.mapNotNullTo(HashSet()) { i -> i.app.takeIf { i.area == Area.TOP } }
+}
+
+/** Üst panele eklenecekler. Dokununca eklenir ya da çıkar, liste açık kalır. */
+@Composable
+private fun AddToTop(close: () -> Unit) {
+    val app = LocalContext.current.app
+    val chosen = topApps()
+    val all by app.apps.all.collectAsStateWithLifecycle()
+    Label("Üst panele ekle", Modifier.padding(horizontal = 20.dp, vertical = 14.dp), size = 18, weight = FontWeight.Medium)
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+        items(all, { it.key }) { e ->
+            CheckRow(Item.Single(e), e.key in chosen) {
+                if (e.key in chosen) app.widgets.removeApp(e.key, Area.TOP) else if (!app.widgets.placeApp(e.key, Area.TOP)) app.tell("Üst panelde yer yok")
+            }
+        }
+    }
+    MenuRow(Rounded.Check, "Bitti", Ink.accent, close)
 }
 
 @Composable

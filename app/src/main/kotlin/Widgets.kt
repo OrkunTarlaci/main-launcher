@@ -33,6 +33,8 @@ class Widgets(private val app: App) {
     var homeRows = 36
     var homeCell = 11.7f
     var pageCell = 14.3f
+    var topRows = 48
+    var topCell = 14.3f
 
     val host = object : AppWidgetHost(app, 1024) {
         override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo?): AppWidgetHostView = WidgetView(context)
@@ -54,20 +56,28 @@ class Widgets(private val app: App) {
         val present = app.widgetItems.value.filter { i ->
             i.app == null || apps.any { it.key == i.app } || folders.any { FOLDER_PREFIX + it.id == i.app }
         }
-        return settle(present, HOME_COLUMNS, homeRows)
+        return settle(settle(present, HOME_COLUMNS, homeRows), PAGE_COLUMNS, topRows, Area.TOP)
     }
 
     fun newAppId() = minOf(0, app.widgetItems.value.minOfOrNull { it.id } ?: 0) - 1
 
     fun info(id: Int): AppWidgetProviderInfo? = manager.getAppWidgetInfo(id)
 
-    fun rowsOf(area: Area) = if (area == Area.HOME) homeRows else null
+    fun rowsOf(area: Area) = when (area) {
+        Area.HOME -> homeRows
+        Area.TOP -> topRows
+        Area.PAGE -> null
+    }
     fun columnsOf(area: Area) = if (area == Area.HOME) HOME_COLUMNS else PAGE_COLUMNS
 
     /** Widget'ın istediği boy, hücre olarak. */
     fun sized(id: Int, info: AppWidgetProviderInfo, area: Area): WidgetItem {
         val density = app.resources.displayMetrics.density
-        val cell = (if (area == Area.HOME) homeCell else pageCell) * density
+        val cell = when (area) {
+            Area.HOME -> homeCell
+            Area.TOP -> topCell
+            Area.PAGE -> pageCell
+        } * density
         // Hücrenin kendi kenar boşluğu widget'ın istediği yerden yemesin.
         val gap = 2 * WIDGET_GAP * density
         fun cells(min: Int) = ceil((min + gap) / cell).toInt().coerceAtLeast(2 * MIN_CELLS)
@@ -88,12 +98,12 @@ class Widgets(private val app: App) {
     fun fitsSide(info: AppWidgetProviderInfo) = fits(info, 80, LIVE_HEIGHT)
     fun fitsDock(info: AppWidgetProviderInfo) = fits(info, app.settings.value.dockIcon + 8, app.settings.value.dockIcon + 8)
 
-    /** Ana ekranda yer kalmadıysa sayfaya koyar. Nereye konduğunu döndürür. */
+    /** Seçilen yer doluysa widget sayfasına koyar. Nereye konduğunu döndürür. */
     fun place(id: Int, info: AppWidgetProviderInfo, area: Area): Area {
         var placed = area
         app.widgetItems.update { stored ->
             val all = live()
-            val spot = (if (area == Area.HOME) firstFree(sized(id, info, Area.HOME), all, HOME_COLUMNS, homeRows) else null)
+            val spot = (if (area != Area.PAGE) firstFree(sized(id, info, area), all, columnsOf(area), rowsOf(area)) else null)
                 ?: firstFree(sized(id, info, Area.PAGE), all, PAGE_COLUMNS, null)!!
             placed = spot.area
             stored + spot
@@ -129,12 +139,37 @@ class Widgets(private val app: App) {
         return true
     }
 
-    /** Diğer alana taşır; yer yoksa false. */
-    fun moveToOther(item: WidgetItem): Boolean {
-        val area = if (item.area == Area.HOME) Area.PAGE else Area.HOME
+    /** Başka bir alana taşır; yer yoksa false. */
+    fun moveTo(item: WidgetItem, area: Area): Boolean {
         val spot = firstFree(item.copy(area = area), live(), columnsOf(area), rowsOf(area)) ?: return false
         app.widgetItems.update { all -> all.map { if (it.id == item.id) spot else it } }
         return true
+    }
+
+    /** Uygulamayı alandaki ilk boş yere koyar; zaten oradaysa dokunmaz. Yer yoksa false. */
+    fun placeApp(key: String, area: Area): Boolean {
+        val all = live()
+        if (all.any { it.app == key && it.area == area }) return true
+        val spot = firstFree(WidgetItem(newAppId(), area, 0, 0, APP_CELLS, APP_CELLS, key), all, columnsOf(area), rowsOf(area)) ?: return false
+        app.widgetItems.update { it + spot }
+        return true
+    }
+
+    fun removeApp(key: String, area: Area) = app.widgetItems.update { all -> all.filter { it.app != key || it.area != area } }
+
+    /** Panelde ya da sütunda simge gibi duran widget'ı serbest alana taşır. */
+    fun release(id: Int, area: Area): Boolean {
+        val info = info(id) ?: return false
+        val spot = firstFree(sized(id, info, area), live(), columnsOf(area), rowsOf(area)) ?: return false
+        app.widgetItems.update { it + spot }
+        app.settings.update { it.without(widgetKey(id)) }
+        return true
+    }
+
+    /** Serbest alandaki küçük widget'ı yan panele, uygulamaların arasına koyar. */
+    fun toSide(id: Int) {
+        app.widgetItems.update { all -> all.filter { it.id != id } }
+        app.settings.update { it.copy(side = it.side.orEmpty() + widgetKey(id)) }
     }
 
     fun remove(id: Int) {

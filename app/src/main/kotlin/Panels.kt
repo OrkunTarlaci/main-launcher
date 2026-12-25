@@ -8,8 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,13 +43,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
@@ -125,35 +126,25 @@ private fun LetterStrip(letters: List<String>, active: String?, modifier: Modifi
     }
 }
 
+/** Yukarıdan çekilen panel: yalnızca kullanıcının ekledikleri, istediği yerde. */
 @Composable
-fun FavoritesPanel(state: HomeState, all: List<AppEntry>) {
-    val app = LocalContext.current.app
-    val s = LocalSettings.current
-    val usage by app.usage.flow.collectAsStateWithLifecycle()
-    val top = remember(all, usage, s.hidden, s.favorites, s.favoriteColumns, s.favoriteRows) {
-        val now = System.currentTimeMillis()
-        val chosen = (s.dock.orEmpty() + s.side.orEmpty()).withIndex().associate { it.value to it.index }
-        val pinned = s.favorites.withIndex().associate { it.value to it.index }
-        all.filter { it.key !in s.hidden && it.packageName != app.packageName }
-            // Önce sabitlenenler, sonra çok açılanlar. Henüz kullanım yoksa seçili uygulamalar öne gelir.
-            .sortedWith(
-                compareBy<AppEntry> { pinned[it.key] ?: Int.MAX_VALUE }.thenByDescending { usage[it.key].now(now) }
-                    .thenBy { chosen[it.key] ?: Int.MAX_VALUE },
-            )
-            .take(s.favoriteColumns * s.favoriteRows).map { Item.Single(it) }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp), Alignment.Center) {
-        val row = min(92.dp, maxHeight / s.favoriteRows)
-        val slots = arranged(state, Zone.FAVORITES, Place.FAVORITES, top) { at, count ->
-            gridIndex(state.zones[Zone.FAVORITES]!!.box(), at, s.favoriteColumns, count)
-        }
-        Column(Modifier.zone(state, Zone.FAVORITES)) {
-            slots.chunked(s.favoriteColumns).forEach { line ->
-                Row(Modifier.fillMaxWidth().height(row)) {
-                    line.forEach { Box(Modifier.weight(1f)) { Tile(state, it, from = Place.FAVORITES) } }
-                    repeat(s.favoriteColumns - line.size) { Box(Modifier.weight(1f)) }
-                }
-            }
+fun TopPanel(state: HomeState, byKey: Map<String, AppEntry>, addWidget: () -> Unit) {
+    val haptics = LocalSettings.current.haptics
+    val haptic = LocalHapticFeedback.current
+    FreeGrid(
+        state, Area.TOP, byKey,
+        // Üstteki boşluk, sürüklerken çıkan "Ana ekrana götür" ve "Kaldır" kutularının yeridir.
+        Modifier.fillMaxSize().pointerInput(haptics) {
+            detectTapGestures(onTap = { state.editing = null }, onLongPress = {
+                if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                state.popup = Popup.TopMenu
+            })
+        }.padding(start = 16.dp, end = 16.dp, top = 72.dp, bottom = 12.dp),
+    ) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Button("Uygulama ekle") { state.popup = Popup.AddToTop }
+            Button("Widget ekle", Modifier.padding(top = 10.dp), onClick = addWidget)
+            Label("Sonra eklemek için boş yere basılı tut.", Modifier.padding(top = 16.dp), size = 14, color = Ink.soft, align = TextAlign.Center)
         }
     }
 }

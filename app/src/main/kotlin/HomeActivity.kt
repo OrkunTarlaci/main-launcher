@@ -177,7 +177,7 @@ class HomeActivity : ComponentActivity() {
         val info = app.widgets.info(pendingId) ?: return abandon()
         val placed = app.widgets.place(pendingId, info, pendingArea)
         pendingId = AppWidgetManager.INVALID_APPWIDGET_ID
-        if (placed != pendingArea) fail("Ana ekranda yer yok, widget sayfasına eklendi")
+        if (placed != pendingArea) fail("Burada yer yok, widget sayfasına eklendi")
         if (placed == Area.PAGE) state.open(Panel.WIDGETS)
     }
 
