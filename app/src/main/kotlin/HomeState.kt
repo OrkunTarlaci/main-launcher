@@ -82,8 +82,9 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
     var size = IntSize(1, 1)
 
     private var settling: Job? = null
-    /** Açık panelin kapanması için itilmesi gereken yol, piksel. null: panel yeni açılıyor. */
-    private var closeAfter: Float? = null
+    private var wasOpen = false
+    /** Açık panel bırakıldığı an kapanır; [grabOpen] listeyi başa sararken bunu kapatır. */
+    private var easy = false
 
     private fun extent() = (if (edge.dx != 0) size.width else size.height).coerceAtLeast(1).toFloat()
 
@@ -133,25 +134,29 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
         if (panel != target) progress = 0f
         panel = target
         edge = from
-        closeAfter = null
+        wasOpen = false
+        easy = false
     }
 
-    /** [easy]: küçük bir itiş kapatmaya yeter. Listeyi başa sararken artan hareket paneli kapatmasın diye orada false. */
+    /** [easy]: en ufak itiş kapatmaya yeter. Listeyi başa sararken artan hareket paneli kapatmasın diye orada false. */
     fun grabOpen(easy: Boolean = true) {
         settling?.cancel()
-        closeAfter = if (easy) size.height * 0.01f else extent() * 0.25f
+        wasOpen = true
+        this.easy = easy
     }
 
     fun dragBy(x: Float, y: Float) {
         progress = (progress + edge.along(x, y) / extent()).coerceIn(0f, 1f)
     }
 
-    fun release(vx: Float, vy: Float) {
+    /** [back]: parmak bırakılmadan başladığı yere döndü, kullanıcı vazgeçti. */
+    fun release(vx: Float, vy: Float, back: Boolean = false) {
         val v = edge.along(vx, vy) / extent()
         val open = when {
             v > 0.7f -> true
             v < -0.7f -> false
-            else -> closeAfter?.let { (1f - progress) * extent() < it } ?: (progress > 0.25f)
+            easy -> back
+            else -> progress > if (wasOpen) 0.75f else 0.25f
         }
         animateTo(if (open) 1f else 0f, v)
     }
@@ -206,7 +211,7 @@ private suspend fun PointerInputScope.trackSwipes(state: HomeState, begin: (Edge
         it.consume()
     }
     val v = tracker.calculateVelocity()
-    state.release(v.x, v.y)
+    state.release(v.x, v.y, back = state.edge.along(total.x, total.y) >= 0f)
 }
 
 /** Ana ekranın dört yöne kaydırması. */
@@ -244,6 +249,10 @@ fun Modifier.closeSwipes(state: HomeState): Modifier {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
                 if (consumed.getDistance() > 0.5f) scrolled = true
+                if (state.edge == Edge.FADE && available.y > 0f && !scrolled && state.active != null) {
+                    state.close()
+                    return available
+                }
                 if (state.edge.along(available.x, available.y) >= 0f) return Offset.Zero
                 if (!pulling) state.grabOpen(easy = !scrolled)
                 pulling = true
@@ -262,6 +271,11 @@ fun Modifier.closeSwipes(state: HomeState): Modifier {
     }
     return nestedScroll(connection).pointerInput(state) {
         trackSwipes(state) { edge ->
+            // Arama bir kenardan gelmez; aşağı ya da yukarı itince kapanır.
+            if (state.edge == Edge.FADE && edge.dy != 0 && state.popup == null) {
+                state.close()
+                return@trackSwipes false
+            }
             val closing = edge.dx == -state.edge.dx && edge.dy == -state.edge.dy && state.edge != Edge.FADE
             if (closing && state.editing == null) {
                 state.grabOpen()
