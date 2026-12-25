@@ -82,7 +82,8 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
     var size = IntSize(1, 1)
 
     private var settling: Job? = null
-    private var wasOpen = false
+    /** Açık panelin kapanması için itilmesi gereken yol, piksel. null: panel yeni açılıyor. */
+    private var closeAfter: Float? = null
 
     private fun extent() = (if (edge.dx != 0) size.width else size.height).coerceAtLeast(1).toFloat()
 
@@ -132,12 +133,13 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
         if (panel != target) progress = 0f
         panel = target
         edge = from
-        wasOpen = false
+        closeAfter = null
     }
 
-    fun grabOpen() {
+    /** [easy]: küçük bir itiş kapatmaya yeter. Listeyi başa sararken artan hareket paneli kapatmasın diye orada false. */
+    fun grabOpen(easy: Boolean = true) {
         settling?.cancel()
-        wasOpen = true
+        closeAfter = if (easy) size.height * 0.02f else extent() * 0.25f
     }
 
     fun dragBy(x: Float, y: Float) {
@@ -149,7 +151,7 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
         val open = when {
             v > 0.7f -> true
             v < -0.7f -> false
-            else -> progress > if (wasOpen) 0.75f else 0.25f
+            else -> closeAfter?.let { (1f - progress) * extent() < it } ?: (progress > 0.25f)
         }
         animateTo(if (open) 1f else 0f, v)
     }
@@ -231,6 +233,7 @@ fun Modifier.closeSwipes(state: HomeState): Modifier {
     val connection = remember(state) {
         object : NestedScrollConnection {
             private var pulling = false
+            private var scrolled = false
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (!pulling || source != NestedScrollSource.UserInput) return Offset.Zero
                 state.dragBy(available.x, available.y)
@@ -239,14 +242,17 @@ fun Modifier.closeSwipes(state: HomeState): Modifier {
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || state.edge.along(available.x, available.y) >= 0f) return Offset.Zero
-                if (!pulling) state.grabOpen()
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (consumed.getDistance() > 0.5f) scrolled = true
+                if (state.edge.along(available.x, available.y) >= 0f) return Offset.Zero
+                if (!pulling) state.grabOpen(easy = !scrolled)
                 pulling = true
                 state.dragBy(available.x, available.y)
                 return available
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                scrolled = false
                 if (!pulling) return Velocity.Zero
                 pulling = false
                 state.release(available.x, available.y)
