@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -96,7 +97,11 @@ private fun Picker(onPick: (AppWidgetProviderInfo) -> Unit) {
     }
     val shown = remember(sources, query) {
         val all = sources.orEmpty()
-        if (query.isBlank()) all else all.filter { s -> matchRank(s.label, query) != null || s.widgets.any { matchRank(it.name, query) != null } }
+        if (query.isBlank()) all else all.mapNotNull { s ->
+            if (matchRank(s.label, query) != null) return@mapNotNull s
+            val matching = s.widgets.filter { matchRank(it.name, query) != null }
+            if (matching.isEmpty()) null else Source(s.packageName, s.label, matching)
+        }
     }
     Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).systemBarsPadding().imePadding()) {
         Label("Widget ekle", Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp), size = 22, weight = FontWeight.Medium)
@@ -112,7 +117,7 @@ private fun Picker(onPick: (AppWidgetProviderInfo) -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         apps.find { it.packageName == source.packageName }?.let { AppIcon(it, 40.dp) }
-                            ?: Box(Modifier.padding(20.dp))
+                            ?: PackageIcon(source.packageName)
                         Label(source.label, Modifier.weight(1f).padding(start = 14.dp), size = 16, lines = 1)
                         Label("${source.widgets.size}", Modifier.padding(end = 8.dp), color = Ink.soft)
                         Glyph(if (expanded) Rounded.ExpandLess else Rounded.ExpandMore, if (expanded) "Kapat" else "Aç", tint = Ink.soft)
@@ -135,6 +140,16 @@ private fun ChoiceRow(choice: Choice, onClick: () -> Unit) {
             Label("${ceil(info.minWidth / cell).toInt().coerceIn(2, PAGE_COLUMNS)} × ${ceil(info.minHeight / cell).toInt().coerceAtLeast(2)}", color = Ink.soft)
         }
     }
+}
+
+/** Ana ekranda ikonu olmayan ama widget sunan uygulamalar için. */
+@Composable
+private fun PackageIcon(name: String) {
+    val pm = LocalContext.current.packageManager
+    val icon by produceState<ImageBitmap?>(null, name) {
+        value = withContext(Dispatchers.IO) { runCatching { pm.getApplicationIcon(name).toBitmap(120, 120).asImageBitmap() }.getOrNull() }
+    }
+    Box(Modifier.size(40.dp)) { icon?.let { Image(it, null, Modifier.fillMaxSize()) } }
 }
 
 @Composable

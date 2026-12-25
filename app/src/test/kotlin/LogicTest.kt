@@ -57,6 +57,12 @@ class LogicTest {
 
     @Test fun genisWidgetAlanaSigdirilir() = assertEquals(6, firstFree(w(1, 0, 0, 9, 2), emptyList(), 6, 4)!!.w)
 
+    @Test fun boyutlandirmaKenardaDurur() {
+        assertEquals(w(1, 3, 2, 3, 2), clamp(w(1, 3, 2, 9, 9), 6, 4))
+        assertEquals(w(1, 0, 0, 2, 2), clamp(w(1, -2, -1, 2, 2), 6, 4))
+        assertEquals("sayfa aşağı sınırsız", 40, clamp(w(1, 0, 0, 2, 40), 8, null).h)
+    }
+
     @Test fun tasmaVeCakismaReddedilir() {
         val all = listOf(w(1, 0, 0, 2, 2))
         assertFalse(fits(w(2, 1, 1, 2, 2), all, 8, null))

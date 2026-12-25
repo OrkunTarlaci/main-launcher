@@ -110,10 +110,10 @@ private fun SettingsRoot() {
         }
         val current = page
         if (current != null) androidx.compose.runtime.key(current) {
-            Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 8.dp)) {
+            Column(Modifier.weight(1f).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                 PageContent(current)
             }
-        } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+        } else Column(Modifier.weight(1f).navigationBarsPadding().verticalScroll(rememberScrollState())) {
             if (!isHome) ActionRow("Varsayılan launcher yap", "Ana ekran tuşu şu an başka bir launcher'ı açıyor") { context.openHomeSettings() }
             groups.forEach { (title, pages) ->
                 Band(title)

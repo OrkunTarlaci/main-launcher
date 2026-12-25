@@ -116,7 +116,8 @@ fun HomeScreen(state: HomeState, perform: (Action) -> Unit, addWidget: (Area) ->
 
     Box(
         Modifier.fillMaxSize()
-            .background(if (settings.wallpaper) Color.Transparent else Color.Black)
+            // Açık renk duvar kâğıdında da saat okunsun diye hafif karartma.
+            .background(if (settings.wallpaper) Color.Black.copy(alpha = 0.35f) else Color.Black)
             .onSizeChanged { state.size = it }
             .homeSwipes(state, { edge ->
                 when (edge) {
@@ -248,7 +249,9 @@ private fun Clock() {
 
 @Composable
 private fun SideDock(state: HomeState, items: List<Item>) = BoxWithConstraints(
-    Modifier.width((LocalSettings.current.dockIcon + 28).dp).fillMaxHeight().padding(top = 20.dp, bottom = 12.dp),
+    Modifier.width((LocalSettings.current.dockIcon + 28).dp).fillMaxHeight().padding(vertical = 12.dp),
+    // Uygulama sayısı ne olursa olsun sütun dikeyde ortada durur.
+    contentAlignment = Alignment.Center,
 ) {
     val s = LocalSettings.current
     val count = items.size + if (s.dockListButton) 1 else 0

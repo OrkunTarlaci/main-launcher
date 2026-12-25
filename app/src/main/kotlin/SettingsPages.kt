@@ -238,7 +238,7 @@ private fun UpdatePage() {
         UpdateState.Current -> ActionRow("Güncellemeyi denetle", "En yeni sürüm kurulu") { updater.check() }
         is UpdateState.Failed -> ActionRow("Tekrar dene", u.message) { updater.check() }
         is UpdateState.Downloading -> Note("İndiriliyor: %${u.percent}")
-        is UpdateState.Installing -> Note("Kurulum onayını bekliyor…")
+        is UpdateState.Installing -> ActionRow("Kurulum onayını bekliyor", "Onay ekranını kapattıysan yeniden denemek için dokun") { updater.download(u.release) }
         is UpdateState.Available -> {
             Band("${u.release.tag} hazır")
             u.release.body?.trim()?.takeIf { it.isNotEmpty() }?.let { Note(it) }

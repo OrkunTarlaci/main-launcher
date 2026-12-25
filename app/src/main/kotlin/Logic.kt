@@ -100,6 +100,13 @@ fun fits(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int?): Boolea
     item.x >= 0 && item.y >= 0 && item.w >= 1 && item.h >= 1 && item.x + item.w <= cols &&
         (rows == null || item.y + item.h <= rows) && all.none { it.id != item.id && it.overlaps(item) }
 
+/** Kenardan taşan taşıma ve boyutlandırmayı alanın içine çeker. */
+fun clamp(item: WidgetItem, cols: Int, rows: Int?): WidgetItem {
+    val x = item.x.coerceIn(0, cols - 1)
+    val y = item.y.coerceIn(0, (rows ?: Int.MAX_VALUE) - 1)
+    return item.copy(x = x, y = y, w = item.w.coerceIn(1, cols - x), h = item.h.coerceIn(1, rows?.minus(y) ?: Int.MAX_VALUE))
+}
+
 fun firstFree(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int?): WidgetItem? {
     val sized = item.copy(w = item.w.coerceIn(1, cols), h = item.h.coerceIn(1, rows?.coerceAtLeast(1) ?: Int.MAX_VALUE))
     val lastRow = rows?.minus(sized.h) ?: (all.filter { it.area == item.area }.maxOfOrNull { it.y + it.h } ?: 0)

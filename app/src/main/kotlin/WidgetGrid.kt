@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -132,7 +133,7 @@ private fun PlacedWidget(state: HomeState, item: WidgetItem, cell: Dp, revision:
                         onDragCancel = { move = Offset.Zero },
                         onDragEnd = {
                             val c = current
-                            app.widgets.change(c.copy(x = c.x + (move.x / px).roundToInt(), y = c.y + (move.y / px).roundToInt()))
+                            app.widgets.move(c.copy(x = c.x + (move.x / px).roundToInt(), y = c.y + (move.y / px).roundToInt()))
                             move = Offset.Zero
                         },
                     ) { change, d ->
@@ -141,14 +142,14 @@ private fun PlacedWidget(state: HomeState, item: WidgetItem, cell: Dp, revision:
                     }
                 },
             )
-            EditBar(state, item, info, Modifier.align(Alignment.Center))
+            EditBar(state, item, info, Modifier.align(Alignment.Center).wrapContentWidth(unbounded = true))
             Box(
-                Modifier.align(Alignment.BottomEnd).size(40.dp).background(Ink.accent, CircleShape).pointerInput(item.id, px) {
+                Modifier.align(Alignment.BottomEnd).offset(12.dp, 12.dp).size(40.dp).background(Ink.accent, CircleShape).pointerInput(item.id, px) {
                     detectDragGestures(
                         onDragCancel = { grow = Offset.Zero },
                         onDragEnd = {
                             val c = current
-                            app.widgets.change(
+                            app.widgets.resize(
                                 c.copy(
                                     w = (c.w + (grow.x / px).roundToInt()).coerceAtLeast(1),
                                     h = (c.h + (grow.y / px).roundToInt()).coerceAtLeast(1),

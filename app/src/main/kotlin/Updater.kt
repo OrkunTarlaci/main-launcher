@@ -51,7 +51,7 @@ class Updater(private val app: App) {
     private val state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val flow = state.asStateFlow()
     private val prefs = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
-    private val busy get() = state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Installing }
+    private val busy get() = state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading }
 
     /** Ayrı bir arka plan işi yok: launcher açıkken, en çok günde bir. */
     fun checkIfDue() {

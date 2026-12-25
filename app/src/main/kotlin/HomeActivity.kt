@@ -131,6 +131,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun bind(provider: ComponentName, user: UserHandle) {
+        abandon() // Yarım kalmış önceki kurulum varsa bırak
         pendingId = app.widgets.host.allocateAppWidgetId()
         if (app.widgets.manager.bindAppWidgetIdIfAllowed(pendingId, user, provider, null)) return configure()
         val ask = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)

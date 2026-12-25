@@ -65,7 +65,17 @@ class Widgets(private val app: App) {
         return placed
     }
 
-    fun change(item: WidgetItem): Boolean {
+    fun resize(item: WidgetItem) = change(clamp(item, columnsOf(item.area), rowsOf(item.area)))
+
+    /** Taşırken boyut korunur: kenara dayanan widget küçülmez, içeride durur. */
+    fun move(item: WidgetItem): Boolean {
+        val cols = columnsOf(item.area)
+        val rows = rowsOf(item.area)
+        val y = item.y.coerceAtLeast(0).let { if (rows == null) it else it.coerceAtMost((rows - item.h).coerceAtLeast(0)) }
+        return change(item.copy(x = item.x.coerceIn(0, (cols - item.w).coerceAtLeast(0)), y = y))
+    }
+
+    private fun change(item: WidgetItem): Boolean {
         val ok = fits(item, app.widgetItems.value, columnsOf(item.area), rowsOf(item.area))
         if (ok) app.widgetItems.update { all -> all.map { if (it.id == item.id) item else it } }
         return ok
