@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Ana ekranın kendisi: solda saat çizgileri, sağda uygulama sütunu -->
+    <path android:fillColor="#FFFFFF" android:pathData="M35,40h22a3,3 0,0 1,0 6h-22a3,3 0,0 1,0 -6z" />
+    <path android:fillColor="#7F95B5" android:pathData="M35,51h14a3,3 0,0 1,0 6h-14a3,3 0,0 1,0 -6z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M69,40m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M69,54m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M69,68m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0" />
+</vector>

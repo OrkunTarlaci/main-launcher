@@ -1,0 +1,153 @@
+package io.github.orkuntarlaci.sade
+
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons.Rounded
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area) -> Unit, perform: (Action) -> Unit) {
+    val popup = state.popup ?: return
+    val close = { state.popup = null }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+            .semantics { onClick("Menüyü kapat") { close(); true } }
+            .pointerInput(Unit) { detectTapGestures { close() } }
+            .navigationBarsPadding().padding(12.dp),
+        if (popup is Popup.FolderView) Alignment.Center else Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(Ink.sheet, RoundedCornerShape(24.dp))
+                .pointerInput(Unit) { detectTapGestures { } }
+                .verticalScroll(rememberScrollState()).padding(8.dp),
+        ) {
+            when (popup) {
+                is Popup.AppMenu -> AppMenu(popup.entry, close)
+                is Popup.FolderView -> FolderView(state, popup.id, byKey)
+                Popup.HomeMenu -> HomeMenu(close, addWidget, perform)
+            }
+        }
+    }
+}
+
+@Composable
+fun MenuRow(icon: ImageVector, text: String, tint: Color = Ink.text, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Glyph(icon, null, tint = tint)
+    Label(text, Modifier.padding(start = 16.dp), size = 16, color = tint, lines = 1)
+}
+
+@Composable
+private fun AppMenu(entry: AppEntry, close: () -> Unit) {
+    val app = LocalContext.current.app
+    val s = LocalSettings.current
+    val shortcuts by produceState(emptyList<ShortcutInfo>(), entry) { value = app.apps.shortcuts(entry) }
+    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(entry, 40.dp)
+        Label(entry.label, Modifier.padding(start = 14.dp), size = 18, weight = FontWeight.Medium, lines = 1)
+    }
+    shortcuts.forEach { shortcut ->
+        MenuRow(Rounded.Bolt, (shortcut.shortLabel ?: shortcut.longLabel ?: return@forEach).toString()) {
+            close()
+            app.apps.start(shortcut)
+        }
+    }
+    val inDock = entry.key in s.dock.orEmpty()
+    MenuRow(if (inDock) Rounded.Remove else Rounded.Add, if (inDock) "Ana ekrandan çıkar" else "Ana ekrana ekle") {
+        close()
+        app.settings.update { it.copy(dock = it.dock.orEmpty().let { d -> if (inDock) d - entry.key else d + entry.key }) }
+    }
+    val inSide = entry.key in s.side.orEmpty()
+    MenuRow(if (inSide) Rounded.Remove else Rounded.Add, if (inSide) "Yan panelden çıkar" else "Yan panele ekle") {
+        close()
+        app.settings.update { it.copy(side = it.side.orEmpty().let { d -> if (inSide) d - entry.key else d + entry.key }) }
+    }
+    MenuRow(Rounded.VisibilityOff, if (entry.key in s.hidden) "Listede göster" else "Listeden gizle") {
+        close()
+        app.settings.update { it.copy(hidden = if (entry.key in it.hidden) it.hidden - entry.key else it.hidden + entry.key) }
+    }
+    MenuRow(Rounded.Info, "Uygulama bilgisi") {
+        close()
+        app.apps.info(entry)
+    }
+    MenuRow(Rounded.Delete, "Kaldır", Ink.dot) {
+        close()
+        app.apps.uninstall(entry)
+    }
+}
+
+@Composable
+private fun FolderView(state: HomeState, id: String, byKey: Map<String, AppEntry>) {
+    val folder = LocalSettings.current.folders.find { it.id == id } ?: return
+    val apps = folder.apps.mapNotNull(byKey::get)
+    Label(folder.name, Modifier.fillMaxWidth().padding(14.dp), size = 18, weight = FontWeight.Medium, align = TextAlign.Center)
+    if (apps.isEmpty()) Label(
+        "Bu klasör boş. Ayarlar > Klasör bölümünden uygulama ekle.",
+        Modifier.fillMaxWidth().padding(20.dp), color = Ink.soft, align = TextAlign.Center,
+    )
+    apps.chunked(4).forEach { line ->
+        Row(Modifier.fillMaxWidth()) {
+            line.forEach { Box(Modifier.weight(1f)) { Tile(state, Item.Single(it)) } }
+            repeat(4 - line.size) { Box(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun HomeMenu(close: () -> Unit, addWidget: (Area) -> Unit, perform: (Action) -> Unit) {
+    val context = LocalContext.current
+    MenuRow(Rounded.Widgets, "Ana ekrana widget ekle") {
+        close()
+        addWidget(Area.HOME)
+    }
+    MenuRow(Rounded.Add, "Widget sayfasına ekle") {
+        close()
+        addWidget(Area.PAGE)
+    }
+    MenuRow(Rounded.Wallpaper, "Duvar kâğıdı seç") {
+        close()
+        context.app.settings.update { it.copy(wallpaper = true) }
+        context.open(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Duvar kâğıdı"))
+    }
+    MenuRow(Rounded.Settings, "Launcher ayarları") {
+        close()
+        perform(Action.SETTINGS)
+    }
+}

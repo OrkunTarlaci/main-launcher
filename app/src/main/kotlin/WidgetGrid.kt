@@ -1,0 +1,189 @@
+package io.github.orkuntarlaci.sade
+
+import android.appwidget.AppWidgetProviderInfo
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons.Rounded
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
+
+@Composable
+fun HomeWidgets(state: HomeState, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val app = LocalContext.current.app
+    val cell = maxWidth / HOME_COLUMNS
+    val rows = (maxHeight / cell).toInt().coerceAtLeast(1)
+    SideEffect {
+        app.widgets.homeCell = cell.value
+        app.widgets.homeRows = rows
+    }
+    WidgetGrid(state, Area.HOME, cell)
+}
+
+@Composable
+fun WidgetPage(state: HomeState, add: () -> Unit) {
+    val app = LocalContext.current.app
+    val items by app.widgetItems.flow.collectAsStateWithLifecycle()
+    val mine = items.filter { it.area == Area.PAGE }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cell = maxWidth / PAGE_COLUMNS
+            SideEffect { app.widgets.pageCell = cell.value }
+            // Düzenlerken altta boş satır bırak ki aşağı da taşınabilsin.
+            val extra = if (state.editing != null) 4 else 0
+            WidgetGrid(state, Area.PAGE, cell, Modifier.fillMaxWidth().height(cell * ((mine.maxOfOrNull { it.y + it.h } ?: 0) + extra)))
+        }
+        if (mine.isEmpty()) Label(
+            "Takvim, hava durumu, müzik gibi widget'ları buraya diz.",
+            Modifier.padding(top = 200.dp, start = 32.dp, end = 32.dp), size = 16, color = Ink.soft, align = TextAlign.Center,
+        )
+        Button("Widget ekle", Modifier.padding(vertical = 20.dp), onClick = add)
+    }
+}
+
+@Composable
+private fun WidgetGrid(state: HomeState, area: Area, cell: Dp, modifier: Modifier = Modifier) {
+    val app = LocalContext.current.app
+    val items by app.widgetItems.flow.collectAsStateWithLifecycle()
+    val revision by app.widgets.revision.collectAsStateWithLifecycle()
+    Box(modifier) {
+        items.filter { it.area == area }.forEach { item -> key(item.id) { PlacedWidget(state, item, cell, revision) } }
+    }
+}
+
+@Composable
+private fun PlacedWidget(state: HomeState, item: WidgetItem, cell: Dp, revision: Int) {
+    val context = LocalContext.current
+    val app = context.app
+    val locked = LocalSettings.current.lockWidgets
+    val info = remember(item.id, revision) { app.widgets.info(item.id) }
+    val editing = state.editing == item.id
+    val px = with(LocalDensity.current) { cell.toPx() }
+    // Parmak izlenirken yalnızca bu widget'ın yeri ve boyu oynar, kayıt bırakınca yapılır.
+    var move by remember { mutableStateOf(Offset.Zero) }
+    var grow by remember { mutableStateOf(Offset.Zero) }
+    val current by rememberUpdatedState(item)
+
+    Box(
+        Modifier
+            .zIndex(if (editing) 1f else 0f)
+            .offset { IntOffset((item.x * px + move.x).roundToInt(), (item.y * px + move.y).roundToInt()) }
+            .size(
+                with(LocalDensity.current) { (item.w * px + grow.x).coerceAtLeast(px).toDp() },
+                with(LocalDensity.current) { (item.h * px + grow.y).coerceAtLeast(px).toDp() },
+            )
+            .padding(4.dp),
+    ) {
+        if (info == null) Box(
+            Modifier.fillMaxSize().background(Ink.field, RoundedCornerShape(16.dp))
+                .pointerInput(item.id) { detectTapGestures(onLongPress = { state.editing = item.id }) },
+            Alignment.Center,
+        ) { Label("Widget artık kullanılamıyor", color = Ink.soft, size = 13, align = TextAlign.Center) }
+        else AndroidView(
+            factory = { app.widgets.host.createView(it, item.id, info) },
+            modifier = Modifier.fillMaxSize(),
+            update = { (it as WidgetView).onHold = if (locked) null else ({ state.editing = item.id }) },
+        )
+
+        if (editing) {
+            Box(
+                Modifier.fillMaxSize().border(1.5.dp, Ink.accent, RoundedCornerShape(16.dp)).pointerInput(item.id, px) {
+                    detectDragGestures(
+                        onDragCancel = { move = Offset.Zero },
+                        onDragEnd = {
+                            val c = current
+                            app.widgets.change(c.copy(x = c.x + (move.x / px).roundToInt(), y = c.y + (move.y / px).roundToInt()))
+                            move = Offset.Zero
+                        },
+                    ) { change, d ->
+                        change.consume()
+                        move += d
+                    }
+                },
+            )
+            EditBar(state, item, info, Modifier.align(Alignment.Center))
+            Box(
+                Modifier.align(Alignment.BottomEnd).size(40.dp).background(Ink.accent, CircleShape).pointerInput(item.id, px) {
+                    detectDragGestures(
+                        onDragCancel = { grow = Offset.Zero },
+                        onDragEnd = {
+                            val c = current
+                            app.widgets.change(
+                                c.copy(
+                                    w = (c.w + (grow.x / px).roundToInt()).coerceAtLeast(1),
+                                    h = (c.h + (grow.y / px).roundToInt()).coerceAtLeast(1),
+                                ),
+                            )
+                            grow = Offset.Zero
+                        },
+                    ) { change, d ->
+                        change.consume()
+                        grow += d
+                    }
+                },
+                Alignment.Center,
+            ) { Glyph(Rounded.OpenInFull, "Boyutlandır", size = 18.dp, tint = Ink.sheet) }
+        }
+    }
+}
+
+@Composable
+private fun EditBar(state: HomeState, item: WidgetItem, info: AppWidgetProviderInfo?, modifier: Modifier) {
+    val activity = LocalActivity.current
+    val app = LocalContext.current.app
+    Row(modifier.background(Ink.sheet, CircleShape)) {
+        IconButton(Rounded.Delete, "Widget'ı sil", tint = Ink.dot) {
+            state.editing = null
+            app.widgets.remove(item.id)
+        }
+        IconButton(Rounded.SwapHoriz, if (item.area == Area.HOME) "Widget sayfasına taşı" else "Ana ekrana taşı") {
+            if (app.widgets.moveToOther(item)) state.editing = null else app.fail("Ana ekranda bu boyuta yer yok")
+        }
+        val canConfigure = info?.configure != null && info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
+        if (canConfigure && activity != null) IconButton(Rounded.Settings, "Widget ayarları") {
+            state.editing = null
+            runCatching { app.widgets.host.startAppWidgetConfigureActivityForResult(activity, item.id, 0, HomeActivity.RECONFIGURE, null) }
+                .onFailure { app.fail("Widget ayarları açılamadı", it) }
+        }
+    }
+}

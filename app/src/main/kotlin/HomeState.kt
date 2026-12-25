@@ -1,0 +1,224 @@
+package io.github.orkuntarlaci.sade
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+enum class Panel { LIST, FAVORITES, SIDE, WIDGETS, SEARCH }
+
+/** Panelin girdiği kenar. (dx, dy): açılırken parmağın gittiği yön. */
+enum class Edge(val dx: Int, val dy: Int) {
+    BOTTOM(0, -1), TOP(0, 1), LEFT(1, 0), RIGHT(-1, 0), FADE(0, 0);
+
+    fun along(x: Float, y: Float) = x * dx + y * dy
+
+    companion object {
+        fun of(o: Offset) = when {
+            abs(o.x) > abs(o.y) -> if (o.x > 0) LEFT else RIGHT
+            else -> if (o.y > 0) TOP else BOTTOM
+        }
+    }
+}
+
+sealed interface Popup {
+    data class AppMenu(val entry: AppEntry) : Popup
+    data class FolderView(val id: String) : Popup
+    data object HomeMenu : Popup
+}
+
+/** Ana ekranda hangi panelin ne kadar açık olduğunu tutar. Parmak izlenirken yeniden çizim dışında iş yapılmaz. */
+@Stable
+class HomeState(private val scope: CoroutineScope, private val speed: () -> Speed) {
+    var panel by mutableStateOf<Panel?>(null)
+        private set
+    var edge by mutableStateOf(Edge.BOTTOM)
+        private set
+    var progress by mutableFloatStateOf(0f)
+        private set
+    var popup by mutableStateOf<Popup?>(null)
+    var editing by mutableStateOf<Int?>(null)
+    var query by mutableStateOf("")
+    var size = IntSize(1, 1)
+
+    private var settling: Job? = null
+    private var wasOpen = false
+
+    private fun extent() = (if (edge.dx != 0) size.width else size.height).coerceAtLeast(1).toFloat()
+
+    fun open(target: Panel, from: Edge = defaultEdge(target)) {
+        grab(target, from)
+        animateTo(1f, 0f)
+    }
+
+    fun close() {
+        if (panel != null) animateTo(0f, 0f)
+    }
+
+    fun closeAll() {
+        popup = null
+        editing = null
+        close()
+    }
+
+    fun grab(target: Panel, from: Edge) {
+        settling?.cancel()
+        if (panel != target) progress = 0f
+        panel = target
+        edge = from
+        wasOpen = false
+    }
+
+    fun grabOpen() {
+        settling?.cancel()
+        wasOpen = true
+    }
+
+    fun dragBy(x: Float, y: Float) {
+        progress = (progress + edge.along(x, y) / extent()).coerceIn(0f, 1f)
+    }
+
+    fun release(vx: Float, vy: Float) {
+        val v = edge.along(vx, vy) / extent()
+        val open = when {
+            v > 0.7f -> true
+            v < -0.7f -> false
+            else -> progress > if (wasOpen) 0.75f else 0.25f
+        }
+        animateTo(if (open) 1f else 0f, v)
+    }
+
+    private fun animateTo(target: Float, velocity: Float) {
+        settling?.cancel()
+        settling = scope.launch {
+            val stiffness = speed().stiffness
+            if (stiffness > 0f) animate(progress, target, velocity, spring(Spring.DampingRatioNoBouncy, stiffness, 0.001f)) { v, _ ->
+                progress = v.coerceIn(0f, 1f)
+            }
+            progress = target
+            if (target == 0f) {
+                panel = null
+                query = ""
+            }
+        }
+    }
+
+    private fun defaultEdge(p: Panel) = when (p) {
+        Panel.LIST -> Edge.BOTTOM
+        Panel.FAVORITES -> Edge.TOP
+        Panel.SIDE -> Edge.LEFT
+        Panel.WIDGETS -> Edge.RIGHT
+        Panel.SEARCH -> Edge.FADE
+    }
+}
+
+/**
+ * Bir yöne sürüklemeyi izler. [begin] true dönerse hareket bizimdir;
+ * dönmezse içerideki kaydırılabilir öğelere bırakılır.
+ */
+private suspend fun PointerInputScope.trackSwipes(state: HomeState, begin: (Edge) -> Boolean) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    val tracker = VelocityTracker()
+    tracker.addPosition(down.uptimeMillis, down.position)
+    var mine = false
+    val first = awaitTouchSlopOrCancellation(down.id) { change, over ->
+        if (begin(Edge.of(over))) {
+            mine = true
+            change.consume()
+        }
+    }
+    if (first == null || !mine) return@awaitEachGesture
+    var total = first.position - down.position
+    drag(first.id) {
+        val d = it.positionChange()
+        total += d
+        tracker.addPosition(it.uptimeMillis, it.position)
+        state.dragBy(d.x, d.y)
+        it.consume()
+    }
+    val v = tracker.calculateVelocity()
+    state.release(v.x, v.y)
+}
+
+/** Ana ekranın dört yöne kaydırması. */
+fun Modifier.homeSwipes(state: HomeState, action: (Edge) -> Action, perform: (Action) -> Unit) = pointerInput(state) {
+    trackSwipes(state) { edge ->
+        if (state.popup != null || state.editing != null || state.panel != null && state.progress > 0.5f) return@trackSwipes false
+        when (val a = action(edge)) {
+            Action.LIST -> state.grab(Panel.LIST, edge)
+            Action.FAVORITES -> state.grab(Panel.FAVORITES, edge)
+            Action.SIDE -> state.grab(Panel.SIDE, edge)
+            Action.WIDGETS -> state.grab(Panel.WIDGETS, edge)
+            else -> {
+                perform(a)
+                return@trackSwipes false
+            }
+        }
+        true
+    }
+}
+
+/** Açık paneli geldiği yöne doğru iterek kapatma. Liste en baştayken de çalışır. */
+@Composable
+fun Modifier.closeSwipes(state: HomeState): Modifier {
+    val connection = remember(state) {
+        object : NestedScrollConnection {
+            private var pulling = false
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!pulling || source != NestedScrollSource.UserInput) return Offset.Zero
+                state.dragBy(available.x, available.y)
+                if (state.progress >= 1f) pulling = false
+                return available
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || state.edge.along(available.x, available.y) >= 0f) return Offset.Zero
+                if (!pulling) state.grabOpen()
+                pulling = true
+                state.dragBy(available.x, available.y)
+                return available
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!pulling) return Velocity.Zero
+                pulling = false
+                state.release(available.x, available.y)
+                return available
+            }
+        }
+    }
+    return nestedScroll(connection).pointerInput(state) {
+        trackSwipes(state) { edge ->
+            val closing = edge.dx == -state.edge.dx && edge.dy == -state.edge.dy && state.edge != Edge.FADE
+            if (closing && state.editing == null) {
+                state.grabOpen()
+                true
+            } else false
+        }
+    }
+}
