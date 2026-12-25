@@ -139,7 +139,7 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
     /** [easy]: küçük bir itiş kapatmaya yeter. Listeyi başa sararken artan hareket paneli kapatmasın diye orada false. */
     fun grabOpen(easy: Boolean = true) {
         settling?.cancel()
-        closeAfter = if (easy) size.height * 0.02f else extent() * 0.25f
+        closeAfter = if (easy) size.height * 0.01f else extent() * 0.25f
     }
 
     fun dragBy(x: Float, y: Float) {
