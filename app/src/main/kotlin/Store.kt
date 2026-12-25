@@ -58,7 +58,7 @@ data class Settings(
     val wallpaper: Boolean = false,
     val lockWidgets: Boolean = false,
     val iconSize: Int = 48,
-    val iconShape: IconShape = IconShape.SYSTEM,
+    val iconShape: IconShape = IconShape.SOFT,
     val labels: Boolean = true,
     val dots: Boolean = true,
     val swipeUp: Action = Action.LIST,

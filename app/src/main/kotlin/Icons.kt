@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Path
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
@@ -48,10 +49,14 @@ class Icons(private val app: App) {
     private fun draw(d: Drawable, size: Int, shape: IconShape): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        if (d is AdaptiveIconDrawable && shape != IconShape.SYSTEM) {
-            val s = size.toFloat()
-            val radius = if (shape == IconShape.ROUND) s / 2 else s * 0.28f
-            canvas.clipPath(Path().apply { addRoundRect(0f, 0f, s, s, radius, radius, Path.Direction.CW) })
+        val s = size.toFloat()
+        val radius = if (shape == IconShape.ROUND) s / 2 else s * 0.28f
+        val outline = Path().apply { addRoundRect(0f, 0f, s, s, radius, radius, Path.Direction.CW) }
+        if (shape == IconShape.SYSTEM) {
+            d.setBounds(0, 0, size, size)
+            d.draw(canvas)
+        } else if (d is AdaptiveIconDrawable) {
+            canvas.clipPath(outline)
             // Uyarlanır ikon katmanları görünür alandan her yanda dörtte bir taşar.
             val extra = size / 4
             for (layer in listOfNotNull(d.background, d.foreground)) {
@@ -61,6 +66,13 @@ class Icons(private val app: App) {
         } else {
             d.setBounds(0, 0, size, size)
             d.draw(canvas)
+            // Eski tip köşeli ikonların köşesi doluysa yuvarla; kendi biçimi olanlara dokunma.
+            if (Color.alpha(bitmap.getPixel(size / 50, size / 50)) > 200) {
+                val square = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                bitmap.eraseColor(Color.TRANSPARENT)
+                canvas.clipPath(outline)
+                canvas.drawBitmap(square, 0f, 0f, null)
+            }
         }
         return bitmap
     }
