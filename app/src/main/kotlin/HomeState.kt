@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
@@ -50,6 +51,7 @@ sealed interface Popup {
     data class AppMenu(val entry: AppEntry) : Popup
     data class FolderView(val id: String) : Popup
     data object HomeMenu : Popup
+    data object ClockMenu : Popup
 }
 
 /** Ana ekranda hangi panelin ne kadar açık olduğunu tutar. Parmak izlenirken yeniden çizim dışında iş yapılmaz. */
@@ -61,7 +63,16 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
         private set
     var progress by mutableFloatStateOf(0f)
         private set
+    /** Açık kalacak panel; kapanma animasyonu sürerken null olur. */
+    var active by mutableStateOf<Panel?>(null)
+        private set
     var popup by mutableStateOf<Popup?>(null)
+    var drag by mutableStateOf<Drag?>(null)
+    var finger = Offset.Zero
+    val zones = HashMap<Zone, LayoutCoordinates>()
+    val slots = HashMap<Zone, Slots>()
+    /** Ana ekran ızgarasında sürüklenenin konacağı yer; ızgara çizilince atanır. */
+    var spot: (Drag) -> WidgetItem? = { null }
     var editing by mutableStateOf<Int?>(null)
     var query by mutableStateOf("")
     var size = IntSize(1, 1)
@@ -80,7 +91,28 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
         if (panel != null) animateTo(0f, 0f)
     }
 
+    fun startDrag(item: Item, from: Place) {
+        popup = null
+        editing = null
+        drag = Drag(item, from, finger)
+        // Sıralanabilen panellerde kal; diğerlerinden doğrudan ana ekrana geç.
+        if (from != Place.SIDE && from != Place.FAVORITES) close()
+    }
+
+    /** Parmağın altındaki bırakma alanı. */
+    fun zone(): Zone? {
+        val at = drag?.at ?: return null
+        val open = when (active) {
+            Panel.SIDE -> listOf(Zone.TO_HOME, Zone.SIDE)
+            Panel.FAVORITES -> listOf(Zone.TO_HOME, Zone.FAVORITES)
+            null -> listOf(Zone.PIN, Zone.SECOND, Zone.DOCK, Zone.HOME)
+            else -> emptyList()
+        }
+        return open.firstOrNull { z -> zones[z]?.takeIf { it.isAttached }?.box()?.contains(at) == true }
+    }
+
     fun closeAll() {
+        drag = null
         popup = null
         editing = null
         close()
@@ -114,6 +146,7 @@ class HomeState(private val scope: CoroutineScope, private val speed: () -> Spee
     }
 
     private fun animateTo(target: Float, velocity: Float) {
+        active = if (target == 1f) panel else null
         settling?.cancel()
         settling = scope.launch {
             val stiffness = speed().stiffness
@@ -168,7 +201,7 @@ private suspend fun PointerInputScope.trackSwipes(state: HomeState, begin: (Edge
 /** Ana ekranın dört yöne kaydırması. */
 fun Modifier.homeSwipes(state: HomeState, action: (Edge) -> Action, perform: (Action) -> Unit) = pointerInput(state) {
     trackSwipes(state) { edge ->
-        if (state.popup != null || state.editing != null || state.panel != null && state.progress > 0.5f) return@trackSwipes false
+        if (state.drag != null || state.popup != null || state.editing != null || state.panel != null && state.progress > 0.5f) return@trackSwipes false
         when (val a = action(edge)) {
             Action.LIST -> state.grab(Panel.LIST, edge)
             Action.FAVORITES -> state.grab(Panel.FAVORITES, edge)

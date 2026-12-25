@@ -61,7 +61,10 @@ class HomeActivity : ComponentActivity() {
             pendingId = it.getInt("id", pendingId)
             pendingArea = Area.entries[it.getInt("area")]
         }
-        if (savedInstanceState == null) app.widgets.dropOrphans()
+        if (savedInstanceState == null) {
+            app.widgets.dropOrphans()
+            addFromSettings(intent)
+        }
         setContent {
             SadeTheme { HomeScreen(state, ::perform, ::addWidget, ::listen) }
         }
@@ -90,6 +93,7 @@ class HomeActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN) state.closeAll()
+        addFromSettings(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -123,6 +127,13 @@ class HomeActivity : ComponentActivity() {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
         runCatching { speech.launch(intent) }.onFailure { fail("Telefonda sesle arama uygulaması yok", it) }
+    }
+
+    private fun addFromSettings(intent: Intent) {
+        if (!intent.getBooleanExtra(EXTRA_ADD_WIDGET, false)) return
+        intent.removeExtra(EXTRA_ADD_WIDGET)
+        state.closeAll()
+        addWidget(Area.HOME)
     }
 
     private fun addWidget(area: Area) {
@@ -177,6 +188,7 @@ class HomeActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PROVIDER = "provider"
         const val EXTRA_USER = "user"
+        const val EXTRA_ADD_WIDGET = "add_widget"
         const val CONFIGURE = 41
         const val RECONFIGURE = 42
     }

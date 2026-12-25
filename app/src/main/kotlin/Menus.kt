@@ -21,6 +21,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -45,7 +47,8 @@ fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area)
     val popup = state.popup ?: return
     val close = { state.popup = null }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+        // Saat ayarlanırken arkadaki değişiklik görünsün.
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (popup == Popup.ClockMenu) 0f else 0.6f))
             .semantics { onClick("Menüyü kapat") { close(); true } }
             .pointerInput(Unit) { detectTapGestures { close() } }
             .navigationBarsPadding().padding(12.dp),
@@ -59,7 +62,8 @@ fun PopupLayer(state: HomeState, byKey: Map<String, AppEntry>, addWidget: (Area)
             when (popup) {
                 is Popup.AppMenu -> AppMenu(popup.entry, close)
                 is Popup.FolderView -> FolderView(state, popup.id, byKey)
-                Popup.HomeMenu -> HomeMenu(close, addWidget, perform)
+                Popup.HomeMenu -> HomeMenu(state, addWidget, perform)
+                Popup.ClockMenu -> ClockSizes()
             }
         }
     }
@@ -99,6 +103,11 @@ private fun AppMenu(entry: AppEntry, close: () -> Unit) {
         close()
         app.settings.update { it.copy(side = it.side.orEmpty().let { d -> if (inSide) d - entry.key else d + entry.key }) }
     }
+    val pinned = entry.key in s.favorites
+    MenuRow(Rounded.PushPin, if (pinned) "Sık kullanılanlardan sabitlemeyi kaldır" else "Sık kullanılanlara sabitle") {
+        close()
+        app.settings.update { it.copy(favorites = if (pinned) it.favorites - entry.key else it.favorites + entry.key) }
+    }
     MenuRow(Rounded.VisibilityOff, if (entry.key in s.hidden) "Listede göster" else "Listeden gizle") {
         close()
         app.settings.update { it.copy(hidden = if (entry.key in it.hidden) it.hidden - entry.key else it.hidden + entry.key) }
@@ -131,8 +140,9 @@ private fun FolderView(state: HomeState, id: String, byKey: Map<String, AppEntry
 }
 
 @Composable
-private fun HomeMenu(close: () -> Unit, addWidget: (Area) -> Unit, perform: (Action) -> Unit) {
+private fun HomeMenu(state: HomeState, addWidget: (Area) -> Unit, perform: (Action) -> Unit) {
     val context = LocalContext.current
+    val close = { state.popup = null }
     MenuRow(Rounded.Widgets, "Ana ekrana widget ekle") {
         close()
         addWidget(Area.HOME)
@@ -141,6 +151,7 @@ private fun HomeMenu(close: () -> Unit, addWidget: (Area) -> Unit, perform: (Act
         close()
         addWidget(Area.PAGE)
     }
+    MenuRow(Rounded.Schedule, "Saat ve tarih boyutu") { state.popup = Popup.ClockMenu }
     MenuRow(Rounded.Wallpaper, "Duvar kâğıdı seç") {
         close()
         context.app.settings.update { it.copy(wallpaper = true) }
@@ -150,4 +161,13 @@ private fun HomeMenu(close: () -> Unit, addWidget: (Area) -> Unit, perform: (Act
         close()
         perform(Action.SETTINGS)
     }
+}
+
+/** Ana ekranda ve ayarlarda aynı satırlar. */
+@Composable
+fun ClockSizes() {
+    val store = LocalContext.current.app.settings
+    val s = LocalSettings.current
+    StepRow("Saat boyutu", s.clockSize, 40..108, 4) { v -> store.update { it.copy(clockSize = v) } }
+    StepRow("Tarih boyutu", s.dateSize, 14..36, 2) { v -> store.update { it.copy(dateSize = v) } }
 }

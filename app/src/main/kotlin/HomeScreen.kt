@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -58,9 +59,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -119,6 +122,7 @@ fun HomeScreen(state: HomeState, perform: (Action) -> Unit, addWidget: (Area) ->
             // Açık renk duvar kâğıdında da saat okunsun diye hafif karartma.
             .background(if (settings.wallpaper) Color.Black.copy(alpha = 0.35f) else Color.Black)
             .onSizeChanged { state.size = it }
+            .dragHost(state) { app.drop(state) }
             .homeSwipes(state, { edge ->
                 when (edge) {
                     Edge.BOTTOM -> current.swipeUp
@@ -137,6 +141,7 @@ fun HomeScreen(state: HomeState, perform: (Action) -> Unit, addWidget: (Area) ->
         PanelLayer(state, Panel.WIDGETS, warm) { WidgetPage(state) { addWidget(Area.PAGE) } }
         if (state.panel == Panel.SEARCH) PanelLayer(state, Panel.SEARCH, true) { SearchPanel(state, all, listen) }
         PopupLayer(state, byKey, addWidget, act)
+        DragLayer(state)
     }
 }
 
@@ -187,12 +192,12 @@ private fun HomeContent(state: HomeState, byKey: Map<String, AppEntry>, perform:
             }
             .systemBarsPadding(),
     ) {
-        if (s.homeSearch) SearchBar({ state.open(Panel.SEARCH) }, listen)
+        if (s.homeSearch) Box(Modifier.graphicsLayer { alpha = if (state.drag == null) 1f else 0f }) { SearchBar({ state.open(Panel.SEARCH) }, listen) }
         Row(Modifier.weight(1f).fillMaxWidth()) {
             if (s.dockSide == DockSide.LEFT) SideDock(state, dock)
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 28.dp, end = 12.dp)) {
-                Clock()
-                HomeWidgets(state, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
+                Clock(state)
+                HomeWidgets(state, byKey, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
             }
             if (s.dockSide == DockSide.RIGHT) SideDock(state, dock)
         }
@@ -212,7 +217,7 @@ fun SearchBar(onClick: () -> Unit, listen: () -> Unit) = Row(
 }
 
 @Composable
-private fun Clock() {
+private fun Clock(state: HomeState) {
     val s = LocalSettings.current
     if (!s.homeClock && !s.homeDate) return
     val context = LocalContext.current
@@ -233,50 +238,64 @@ private fun Clock() {
     Column(Modifier.padding(top = 28.dp)) {
         if (s.homeClock) BasicText(
             SimpleDateFormat(time, TR).format(Date(now)),
-            Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Alarmları aç") { context.open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
-            style = TextStyle(color = Ink.text, fontSize = 68.sp, fontWeight = FontWeight.Light, fontFeatureSettings = "tnum"),
+            Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(
+                onClickLabel = "Alarmları aç", onLongClickLabel = "Boyutu değiştir", onLongClick = { state.popup = Popup.ClockMenu },
+            ) { context.open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) },
+            style = TextStyle(color = Ink.text, fontSize = s.clockSize.sp, fontWeight = FontWeight.Light, fontFeatureSettings = "tnum"),
             maxLines = 1,
         )
         if (s.homeDate) Label(
             SimpleDateFormat("EEEE, d MMM", TR).format(Date(now)),
-            Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Takvimi aç") {
+            Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
+                onClickLabel = "Takvimi aç", onLongClickLabel = "Boyutu değiştir", onLongClick = { state.popup = Popup.ClockMenu },
+            ) {
                 context.open(Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath("$now").build()))
             },
-            size = 22, lines = 1,
+            size = s.dateSize, lines = 1,
         )
     }
 }
 
 @Composable
 private fun SideDock(state: HomeState, items: List<Item>) = BoxWithConstraints(
-    Modifier.width((LocalSettings.current.dockIcon + 28).dp).fillMaxHeight().padding(vertical = 12.dp),
+    Modifier.width((LocalSettings.current.dockIcon + 28).dp).fillMaxHeight().padding(vertical = 12.dp).zone(state, Zone.DOCK),
     // Uygulama sayısı ne olursa olsun sütun dikeyde ortada durur.
     contentAlignment = Alignment.Center,
 ) {
     val s = LocalSettings.current
-    val count = items.size + if (s.dockListButton) 1 else 0
-    if (count == 0) return@BoxWithConstraints
+    val button = if (s.dockListButton) 1 else 0
     // Çok uygulama eklenirse kaydırma yerine aralık ve ikon küçülür.
-    val pitch = min((s.dockIcon + 8).dp, maxHeight / count)
+    fun pitchFor(count: Int) = min((s.dockIcon + 8).dp, maxHeight / count.coerceAtLeast(1))
+    val density = LocalDensity.current
+    val slots = arranged(state, Zone.DOCK, Place.DOCK, items) { at, count ->
+        val area = state.zones[Zone.DOCK]!!.box()
+        val pitch = with(density) { pitchFor(count + button).toPx() }
+        ((at.y - area.center.y) / pitch + (count + button) / 2f).toInt()
+    }
+    val pitch = pitchFor(slots.size + button)
     val icon = min(s.dockIcon.dp, pitch - 4.dp)
     Column(Modifier.fillMaxWidth()) {
-        items.forEach { DockSlot(state, it, icon, Modifier.fillMaxWidth().height(pitch)) }
+        slots.forEach { DockSlot(state, it, icon, Modifier.fillMaxWidth().height(pitch)) }
         if (s.dockListButton) ListButton(state, icon, Modifier.fillMaxWidth().height(pitch))
     }
 }
 
 @Composable
-private fun BottomDock(state: HomeState, items: List<Item>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+private fun BottomDock(state: HomeState, items: List<Item>) = BoxWithConstraints(
+    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).zone(state, Zone.DOCK),
+) {
     val s = LocalSettings.current
-    val count = items.size + if (s.dockListButton) 1 else 0
-    if (count == 0) return@BoxWithConstraints
+    val button = if (s.dockListButton) 1 else 0
     val perRow = (maxWidth / (s.dockIcon + 12).dp).toInt().coerceIn(1, 7)
-    Column {
-        (items + if (s.dockListButton) listOf(null) else emptyList()).chunked(perRow).forEach { row ->
+    val slots = arranged(state, Zone.DOCK, Place.DOCK, items) { at, count ->
+        gridIndex(state.zones[Zone.DOCK]!!.box(), at, minOf(perRow, count + button), count + button)
+    }
+    Column(Modifier.heightIn(min = (s.dockIcon + 12).dp)) {
+        (0 until slots.size + button).chunked(perRow).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { item ->
+                row.forEach { i ->
                     val m = Modifier.width((s.dockIcon + 12).dp).height((s.dockIcon + 12).dp)
-                    if (item == null) ListButton(state, s.dockIcon.dp, m) else DockSlot(state, item, s.dockIcon.dp, m)
+                    if (i == slots.size) ListButton(state, s.dockIcon.dp, m) else DockSlot(state, slots[i], s.dockIcon.dp, m)
                 }
             }
         }
@@ -284,8 +303,13 @@ private fun BottomDock(state: HomeState, items: List<Item>) = BoxWithConstraints
 }
 
 @Composable
-private fun DockSlot(state: HomeState, item: Item, icon: Dp, modifier: Modifier) =
-    Tappable(state, item, modifier.semantics { contentDescription = item.title }) { ItemIcon(item, icon) }
+private fun DockSlot(state: HomeState, item: Item?, icon: Dp, modifier: Modifier) =
+    if (item == null) Box(modifier, Alignment.Center) { Gap(Modifier.size(icon)) }
+    else Tappable(state, item, modifier.semantics { contentDescription = item.title }, Place.DOCK) { ItemIcon(item, icon) }
+
+/** Bırakılınca öğenin geleceği boşluk. */
+@Composable
+fun Gap(modifier: Modifier) = Box(modifier.background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp)))
 
 @Composable
 private fun ListButton(state: HomeState, icon: Dp, modifier: Modifier) = Box(
@@ -315,23 +339,26 @@ fun ItemIcon(item: Item, size: Dp) = when (item) {
     }
 }
 
-/** Dokununca açar, basılı tutunca menüsünü gösterir. Açılış animasyonu ikonun yerinden büyür. */
+/** Dokununca açar, basılı tutunca menüsünü gösterir, sürükleyince taşınır. Açılış animasyonu ikonun yerinden büyür. */
 @Composable
-fun Tappable(state: HomeState, item: Item, modifier: Modifier, content: @Composable () -> Unit) {
+fun Tappable(state: HomeState, item: Item, modifier: Modifier, from: Place, content: @Composable () -> Unit) {
     val app = LocalContext.current.app
     val view = LocalView.current
     val haptics = LocalSettings.current.haptics
+    val haptic = LocalHapticFeedback.current
+    val locked = LocalSettings.current.lockWidgets
+    val hold by rememberUpdatedState {
+        if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        state.popup = when (item) {
+            is Item.Single -> Popup.AppMenu(item.entry)
+            is Item.Group -> Popup.FolderView(item.folder.id)
+        }
+    }
+    val pull by rememberUpdatedState { if (!locked) state.startDrag(item, from) }
     val speed = LocalSettings.current.speed
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Box(
-        modifier.onPlaced { place[0] = it }.combinedClickable(
-            hapticFeedbackEnabled = haptics,
-            onLongClick = {
-                state.popup = when (item) {
-                    is Item.Single -> Popup.AppMenu(item.entry)
-                    is Item.Group -> Popup.FolderView(item.folder.id)
-                }
-            },
+        modifier.onPlaced { place[0] = it }.semantics { onLongClick("Menü") { hold(); true } }.clickable(
             onClick = {
                 when (item) {
                     is Item.Group -> state.popup = Popup.FolderView(item.folder.id)
@@ -343,7 +370,7 @@ fun Tappable(state: HomeState, item: Item, modifier: Modifier, content: @Composa
                     }
                 }
             },
-        ),
+        ).holdOrDrag(item.key, { hold() }, { pull() }),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -355,9 +382,10 @@ private fun launchOptions(view: View, r: Rect?, speed: Speed): Bundle = when {
 
 /** Izgaralarda ikon + ad. */
 @Composable
-fun Tile(state: HomeState, item: Item, modifier: Modifier = Modifier) {
+fun Tile(state: HomeState, item: Item?, modifier: Modifier = Modifier, from: Place = Place.LIST) {
     val s = LocalSettings.current
-    Tappable(state, item, modifier.fillMaxWidth()) {
+    if (item == null) return Box(modifier.fillMaxWidth().padding(top = 8.dp), Alignment.Center) { Gap(Modifier.size(s.iconSize.dp)) }
+    Tappable(state, item, modifier.fillMaxWidth(), from) {
         Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             ItemIcon(item, s.iconSize.dp)
             if (s.labels) {

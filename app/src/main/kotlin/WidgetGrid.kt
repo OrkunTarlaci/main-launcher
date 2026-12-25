@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -50,16 +51,47 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 
 @Composable
-fun HomeWidgets(state: HomeState, modifier: Modifier) = BoxWithConstraints(modifier) {
+fun HomeWidgets(state: HomeState, byKey: Map<String, AppEntry>, modifier: Modifier) = BoxWithConstraints(modifier.zone(state, Zone.HOME)) {
     val app = LocalContext.current.app
-    val cell = maxWidth / HOME_COLUMNS
+    val s = LocalSettings.current
+    val stored by app.widgetItems.flow.collectAsStateWithLifecycle()
+    val px = with(LocalDensity.current) { cell(maxWidth).toPx() }
+    val cell = cell(maxWidth)
     val rows = (maxHeight / cell).toInt().coerceAtLeast(1)
+    val items = remember(stored, rows, byKey, s.folders) {
+        app.widgets.homeRows = rows
+        app.widgets.live()
+    }
     SideEffect {
         app.widgets.homeCell = cell.value
-        app.widgets.homeRows = rows
+        state.spot = { drag ->
+            state.zones[Zone.HOME]?.takeIf { it.isAttached }?.box()?.let { area ->
+                val key = drag.item.key
+                val x = ((drag.at.x - area.left) / px - APP_CELLS / 2f).roundToInt()
+                val y = ((drag.at.y - area.top) / px - APP_CELLS / 2f).roundToInt()
+                val others = app.widgets.live().filter { it.app != key }
+                nearestFree(WidgetItem(app.widgets.newAppId(), Area.HOME, x, y, APP_CELLS, APP_CELLS, key), others, HOME_COLUMNS, rows)
+            }
+        }
     }
-    WidgetGrid(state, Area.HOME, cell)
+    WidgetGrid(state, items.filter { it.area == Area.HOME }, cell)
+    items.filter { it.app != null }.forEach { i ->
+        val item = remember(i.app, byKey, s.folders) { resolve(listOf(i.app!!), byKey, s.folders).firstOrNull() }
+        if (item != null && !(state.drag?.from == Place.HOME && state.drag?.item?.key == i.app)) Box(
+            Modifier.offset(cell * i.x, cell * i.y).size(cell * i.w, cell * i.h), Alignment.Center,
+        ) { Tile(state, item, from = Place.HOME) }
+    }
+    val spot by remember { derivedStateOf { state.drag?.takeIf { state.zone() == Zone.HOME }?.let { state.spot(it) } } }
+    spot?.let { Gap(Modifier.offset(cell * it.x, cell * it.y).size(cell * it.w, cell * it.h).padding(4.dp)) }
+    if (items.none { it.area == Area.HOME } && state.drag == null) Label(
+        "Widget eklemek için boş yere basılı tut", Modifier.align(Alignment.Center), size = 14, color = Ink.soft, align = TextAlign.Center,
+    )
 }
+
+/** Ana ekrana konan uygulama 2 x 2 hücre kaplar. */
+private const val APP_CELLS = 2
+
+private fun cell(width: Dp) = width / HOME_COLUMNS
 
 @Composable
 fun WidgetPage(state: HomeState, add: () -> Unit) {
@@ -72,7 +104,7 @@ fun WidgetPage(state: HomeState, add: () -> Unit) {
             SideEffect { app.widgets.pageCell = cell.value }
             // Düzenlerken altta boş satır bırak ki aşağı da taşınabilsin.
             val extra = if (state.editing != null) 4 else 0
-            WidgetGrid(state, Area.PAGE, cell, Modifier.fillMaxWidth().height(cell * ((mine.maxOfOrNull { it.y + it.h } ?: 0) + extra)))
+            WidgetGrid(state, mine, cell, Modifier.fillMaxWidth().height(cell * ((mine.maxOfOrNull { it.y + it.h } ?: 0) + extra)))
         }
         if (mine.isEmpty()) Label(
             "Takvim, hava durumu, müzik gibi widget'ları buraya diz.",
@@ -83,12 +115,11 @@ fun WidgetPage(state: HomeState, add: () -> Unit) {
 }
 
 @Composable
-private fun WidgetGrid(state: HomeState, area: Area, cell: Dp, modifier: Modifier = Modifier) {
+private fun WidgetGrid(state: HomeState, items: List<WidgetItem>, cell: Dp, modifier: Modifier = Modifier) {
     val app = LocalContext.current.app
-    val items by app.widgetItems.flow.collectAsStateWithLifecycle()
     val revision by app.widgets.revision.collectAsStateWithLifecycle()
     Box(modifier) {
-        items.filter { it.area == area }.forEach { item -> key(item.id) { PlacedWidget(state, item, cell, revision) } }
+        items.filter { it.app == null }.forEach { item -> key(item.id) { PlacedWidget(state, item, cell, revision) } }
     }
 }
 

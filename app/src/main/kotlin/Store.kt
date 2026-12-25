@@ -45,6 +45,8 @@ data class Settings(
     val homeSearch: Boolean = true,
     val homeClock: Boolean = true,
     val homeDate: Boolean = true,
+    val clockSize: Int = 68,
+    val dateSize: Int = 22,
     val dockSide: DockSide = DockSide.RIGHT,
     val dockIcon: Int = 40,
     val dockListButton: Boolean = true,
@@ -73,6 +75,8 @@ data class Settings(
     /** null: henüz seçilmedi, ilk açılışta varsayılanlar konur. */
     val dock: List<String>? = null,
     val side: List<String>? = null,
+    /** Elle sabitlenenler; kalan yerler kullanım sırasıyla dolar. */
+    val favorites: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val folders: List<Folder> = emptyList(),
 )

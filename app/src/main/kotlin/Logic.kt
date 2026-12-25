@@ -91,7 +91,11 @@ fun isNewer(tag: String, current: String): Boolean {
 enum class Area { HOME, PAGE }
 
 @Serializable
-data class WidgetItem(val id: Int, val area: Area, val x: Int, val y: Int, val w: Int, val h: Int) {
+data class WidgetItem(
+    val id: Int, val area: Area, val x: Int, val y: Int, val w: Int, val h: Int,
+    /** Doluysa bu bir widget değil, ana ekrana konmuş uygulama ya da klasördür. */
+    val app: String? = null,
+) {
     fun overlaps(o: WidgetItem) = area == o.area && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
 }
 
@@ -105,6 +109,63 @@ fun clamp(item: WidgetItem, cols: Int, rows: Int?): WidgetItem {
     val x = item.x.coerceIn(0, cols - 1)
     val y = item.y.coerceIn(0, (rows ?: Int.MAX_VALUE) - 1)
     return item.copy(x = x, y = y, w = item.w.coerceIn(1, cols - x), h = item.h.coerceIn(1, rows?.minus(y) ?: Int.MAX_VALUE))
+}
+
+/** İstenen yere en yakın boş yer. */
+fun nearestFree(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int): WidgetItem? {
+    var best: WidgetItem? = null
+    var distance = Int.MAX_VALUE
+    for (y in 0..rows - item.h) for (x in 0..cols - item.w) {
+        val d = (x - item.x) * (x - item.x) + (y - item.y) * (y - item.y)
+        if (d >= distance) continue
+        val c = item.copy(x = x, y = y)
+        if (fits(c, all, cols, rows)) {
+            best = c
+            distance = d
+        }
+    }
+    return best
+}
+
+/**
+ * Saat büyüyünce ana ekranda satır azalır; altta kalanları en yakın boş yere alır. Yeniden kurulan bir
+ * uygulamanın eski yeri dolmuşsa onu da kaydırır.
+ * Kayda yazılmaz, yer açılınca herkes eski yerine döner.
+ */
+fun settle(items: List<WidgetItem>, cols: Int, rows: Int): List<WidgetItem> {
+    val out = items.toMutableList()
+    for (i in out.indices) {
+        val item = out[i]
+        if (item.area != Area.HOME || fits(item, out.take(i), cols, rows)) continue
+        nearestFree(item.copy(h = item.h.coerceAtMost(rows)), out, cols, rows)?.let { out[i] = it }
+    }
+    return out
+}
+
+/** 0.1.1'e kadar ana ekran 6 sütundu; uygulama sığsın diye 8 oldu. Yerleri orantılı taşır. */
+fun widenHome(items: List<WidgetItem>): List<WidgetItem> = items.fold(emptyList()) { done, i ->
+    if (i.area != Area.HOME) return@fold done + i
+    val x = i.x * 4 / 3
+    val y = i.y * 4 / 3
+    val wide = i.copy(x = x, y = y, w = ((i.x + i.w) * 4 / 3 - x).coerceAtLeast(1), h = ((i.y + i.h) * 4 / 3 - y).coerceAtLeast(1))
+    done + wide
+}
+
+/** [key] listede yoksa ekler, varsa taşır. [before] null ya da listede yoksa sona koyar. */
+fun moveBefore(list: List<String>, key: String, before: String?): List<String> {
+    val rest = list - key
+    val at = if (before == null) -1 else rest.indexOf(before)
+    return if (at < 0) rest + key else rest.take(at) + key + rest.drop(at)
+}
+
+/**
+ * Sık kullanılanlarda elle sıralama. [others] ekranda görünen diğer öğelerdir. Bırakılan yere kadar olanlar
+ * sabitlenir; yoksa kullanım sırası değişince öğe bırakıldığı yerden kayardı.
+ */
+fun pinAt(others: List<String>, pinned: List<String>, key: String, index: Int): List<String> {
+    val order = others.take(index) + key + others.drop(index)
+    val lastPinned = order.indexOfLast { it in pinned || it == key }
+    return order.take(lastPinned + 1) + (pinned - order.toSet())
 }
 
 fun firstFree(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int?): WidgetItem? {

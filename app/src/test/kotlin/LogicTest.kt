@@ -63,6 +63,47 @@ class LogicTest {
         assertEquals("sayfa aşağı sınırsız", 40, clamp(w(1, 0, 0, 2, 40), 8, null).h)
     }
 
+    @Test fun enYakinBosYereKonur() {
+        val all = listOf(w(1, 0, 0, 4, 2, Area.HOME))
+        val app = w(-1, 1, 0, 2, 2, Area.HOME)
+        assertEquals(1 to 2, nearestFree(app, all, 8, 6)!!.let { it.x to it.y })
+        assertNull(nearestFree(app, listOf(w(1, 0, 0, 8, 6, Area.HOME)), 8, 6))
+        assertNull("alandan büyük", nearestFree(app, emptyList(), 8, 1))
+    }
+
+    @Test fun saatBuyuyunceAlttakilerSigar() {
+        val all = listOf(w(1, 0, 0, 8, 4, Area.HOME), w(-1, 6, 10, 2, 2, Area.HOME), w(-2, 6, 8, 2, 2, Area.HOME))
+        val s = settle(all, 8, 10)
+        assertTrue(s.all { fits(it, s, 8, 10) })
+        assertEquals("sığan yerinde kalır", all[0] to all[2], s[0] to s[2])
+        assertEquals(all, settle(all, 8, 12))
+        val clash = listOf(w(1, 0, 0, 4, 4, Area.HOME), w(-1, 2, 2, 2, 2, Area.HOME))
+        assertTrue(settle(clash, 8, 12).let { r -> r[0] == clash[0] && fits(r[1], r, 8, 12) })
+        val full = listOf(w(1, 0, 0, 8, 4, Area.HOME), w(-1, 0, 4, 2, 2, Area.HOME))
+        assertEquals("yer yoksa kaybolmaz", full, settle(full, 8, 4))
+    }
+
+    @Test fun eskiAnaEkranCakismadanGenisler() {
+        val old = listOf(w(1, 0, 0, 3, 3, Area.HOME), w(2, 3, 0, 3, 2, Area.HOME), w(3, 0, 3, 6, 2, Area.HOME), w(4, 5, 5, 3, 3))
+        val new = widenHome(old)
+        assertTrue(new.all { fits(it, new, 8, null) })
+        assertEquals("sayfa değişmez", old[3], new[3])
+    }
+
+    @Test fun listedeTasima() {
+        val l = listOf("a", "b", "c")
+        assertEquals(listOf("c", "a", "b"), moveBefore(l, "c", "a"))
+        assertEquals(listOf("b", "c", "a"), moveBefore(l, "a", null))
+        assertEquals(listOf("a", "x", "b", "c"), moveBefore(l, "x", "b"))
+        assertEquals("komşu kaldırılmışsa sona", listOf("a", "b", "c", "x"), moveBefore(l, "x", "yok"))
+    }
+
+    @Test fun sikKullanilanBirakildigiYerdeKalir() {
+        assertEquals(listOf("a", "x"), pinAt(listOf("a", "b", "c"), emptyList(), "x", 1))
+        assertEquals(listOf("x", "a", "b"), pinAt(listOf("a", "b", "c"), listOf("a", "b"), "x", 0))
+        assertEquals("ekranda olmayan sabit kaybolmaz", listOf("x", "z"), pinAt(listOf("a"), listOf("z"), "x", 0))
+    }
+
     @Test fun tasmaVeCakismaReddedilir() {
         val all = listOf(w(1, 0, 0, 2, 2))
         assertFalse(fits(w(2, 1, 1, 2, 2), all, 8, null))

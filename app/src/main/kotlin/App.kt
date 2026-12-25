@@ -2,6 +2,7 @@ package io.github.orkuntarlaci.sade
 
 import android.app.Application
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,7 +15,14 @@ class App : Application() {
     private val prefs by lazy { getSharedPreferences("sade", Context.MODE_PRIVATE) }
 
     val settings by lazy { Store(prefs, "settings", Settings.serializer(), Settings()) }
-    val widgetItems by lazy { Store(prefs, "widgets", ListSerializer(WidgetItem.serializer()), emptyList()) }
+    val widgetItems by lazy {
+        Store(prefs, "widgets", ListSerializer(WidgetItem.serializer()), emptyList()).also {
+            if (!prefs.getBoolean("home8", false)) {
+                it.update(::widenHome)
+                prefs.edit { putBoolean("home8", true) }
+            }
+        }
+    }
     val usage by lazy { Store(prefs, "usage", MapSerializer(String.serializer(), Usage.serializer()), emptyMap()) }
     val icons by lazy { Icons(this) }
     val apps by lazy { Apps(this) }

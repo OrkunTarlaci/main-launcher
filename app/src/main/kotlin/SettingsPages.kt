@@ -41,6 +41,10 @@ fun PageContent(page: Page) {
             SwitchRow("Arama çubuğu", s.homeSearch) { v -> store.update { it.copy(homeSearch = v) } }
             SwitchRow("Saat", s.homeClock) { v -> store.update { it.copy(homeClock = v) } }
             SwitchRow("Tarih", s.homeDate) { v -> store.update { it.copy(homeDate = v) } }
+            ClockSizes()
+            ActionRow("Ana ekrana widget ekle") {
+                context.startActivity(Intent(context, HomeActivity::class.java).putExtra(HomeActivity.EXTRA_ADD_WIDGET, true))
+            }
             ActionRow("Varsayılan launcher'ı değiştir") { context.openHomeSettings() }
         }
         Page.DOCK -> {
@@ -60,9 +64,10 @@ fun PageContent(page: Page) {
         Page.FAVORITES -> {
             StepRow("Sütun sayısı", s.favoriteColumns, 3..5) { v -> store.update { it.copy(favoriteColumns = v) } }
             StepRow("Satır sayısı", s.favoriteRows, 3..8) { v -> store.update { it.copy(favoriteRows = v) } }
-            Note("Sıralama bu launcher'dan açtığın uygulamalara göre yapılır ve telefondan çıkmaz.")
+            Note("Sürükleyip bıraktıkların yerinde kalır. Diğerleri bu launcher'dan ne kadar açtığına göre sıralanır; bu bilgi telefondan çıkmaz.")
             ActionRow("Sıralamayı sıfırla") {
                 context.app.usage.update { emptyMap() }
+                store.update { it.copy(favorites = emptyList()) }
                 context.fail("Sıralama sıfırlandı")
             }
         }
@@ -77,7 +82,7 @@ fun PageContent(page: Page) {
                 store.update { it.copy(wallpaper = v) }
             }
             ActionRow("Duvar kâğıdı seç") { context.open(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Duvar kâğıdı")) }
-            SwitchRow("Widget'ları kilitle", s.lockWidgets, "Basılı tutunca düzenleme açılmaz") { v -> store.update { it.copy(lockWidgets = v) } }
+            SwitchRow("Düzeni kilitle", s.lockWidgets, "Widget ve uygulamalar sürüklenemez") { v -> store.update { it.copy(lockWidgets = v) } }
         }
         Page.LOOK -> {
             StepRow("İkon boyutu", s.iconSize, 36..64, 4) { v -> store.update { it.copy(iconSize = v) } }

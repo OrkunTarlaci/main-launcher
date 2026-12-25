@@ -1,0 +1,196 @@
+package io.github.orkuntarlaci.sade
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+
+/** Sürüklenen şeyin alındığı yer. LIST: liste, arama ve klasör içi; oradan alınan kopyalanır. */
+enum class Place { LIST, DOCK, HOME, SIDE, FAVORITES }
+
+enum class Zone { PIN, SECOND, TO_HOME, DOCK, HOME, SIDE, FAVORITES }
+
+@Stable
+class Drag(val item: Item, val from: Place, start: Offset) {
+    var at by mutableStateOf(start)
+}
+
+/** Sıralı bir bırakma alanı: sürüklenen dışındaki öğeler ve parmağın denk geldiği sıra. */
+class Slots(val keys: List<String>, val index: (Offset) -> Int)
+
+/**
+ * Parmağı kökten izler. Sürükleme başlayınca kaynağın bulunduğu panel kapanabilir;
+ * hareket yine de kesilmez, çünkü olaylar önce buraya gelir.
+ */
+fun Modifier.dragHost(state: HomeState, drop: () -> Unit) = pointerInput(state) {
+    awaitPointerEventScope {
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.first()
+            state.finger = change.position
+            val drag = state.drag ?: continue
+            when {
+                change.isConsumed -> state.drag = null // sistem dokunuşu iptal etti
+                change.pressed -> {
+                    drag.at = change.position
+                    if (state.zone() == Zone.TO_HOME) state.close()
+                }
+                else -> drop()
+            }
+            change.consume()
+        }
+    }
+}
+
+/** Basılı tutunca [onHold]; parmak kalkmadan kaydırılırsa [onDrag]. */
+fun Modifier.holdOrDrag(key: Any, onHold: () -> Unit, onDrag: () -> Unit) = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+        onHold()
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            val moved = (change.position - held.position).getDistance() > viewConfiguration.touchSlop
+            change.consume()
+            if (!change.pressed) break
+            if (moved) {
+                onDrag()
+                break
+            }
+        }
+    }
+}
+
+fun Modifier.zone(state: HomeState, zone: Zone) = onPlaced { state.zones[zone] = it }
+
+fun LayoutCoordinates.box() = Rect(positionInRoot(), size.toSize())
+
+/**
+ * Sürükleme sırasında sıralı bir alanın görünümü: üzerine gelinen yerde boşluk açılır.
+ * Boşluk null ile gösterilir.
+ */
+@Composable
+fun arranged(state: HomeState, zone: Zone, home: Place, items: List<Item>, index: (Offset, count: Int) -> Int): List<Item?> {
+    val key = state.drag?.item?.key
+    val rest = remember(items, key) { items.filter { it.key != key } }
+    val gap by remember(rest, zone) {
+        derivedStateOf { state.drag?.takeIf { state.zone() == zone }?.let { index(it.at, rest.size + 1).coerceIn(0, rest.size) } }
+    }
+    state.slots[zone] = Slots(rest.map { it.key }) { index(it, rest.size + 1).coerceIn(0, rest.size) }
+    val at = gap
+    return when {
+        at != null -> rest.take(at) + null + rest.drop(at)
+        state.drag?.from == home -> rest
+        else -> items
+    }
+}
+
+/** Izgara düzenindeki bir alanda parmağın denk geldiği sıra. */
+fun gridIndex(area: Rect, at: Offset, columns: Int, count: Int): Int {
+    val rows = (count + columns - 1) / columns
+    val column = ((at.x - area.left) / area.width * columns).toInt().coerceIn(0, columns - 1)
+    val row = ((at.y - area.top) / area.height * rows).toInt().coerceIn(0, rows - 1)
+    return row * columns + column
+}
+
+@Composable
+fun DragLayer(state: HomeState) {
+    val drag = state.drag ?: return
+    val size = (LocalSettings.current.iconSize * 1.2f).dp
+    val half = with(LocalDensity.current) { size.toPx() / 2 }
+    val inPanel = state.active != null
+    val zone by remember(drag) { derivedStateOf { state.zone() } }
+    Row(
+        Modifier.zIndex(2f).fillMaxWidth().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 12.dp).height(56.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (inPanel) Pill("Ana ekrana götür", zone == Zone.TO_HOME, Modifier.weight(1f).zone(state, Zone.TO_HOME))
+        else {
+            // Sık kullanılanlar yalnızca uygulama tutar; klasör oraya bırakılamaz.
+            if (drag.item is Item.Single) Pill("Sık kullanılanlar", zone == Zone.PIN, Modifier.weight(1f).zone(state, Zone.PIN))
+            val second = if (drag.from == Place.DOCK || drag.from == Place.HOME) "Kaldır" else "Yan panel"
+            Pill(second, zone == Zone.SECOND, Modifier.weight(1f).zone(state, Zone.SECOND))
+        }
+    }
+    Box(Modifier.zIndex(3f).offset { IntOffset((drag.at.x - half).roundToInt(), (drag.at.y - half).roundToInt()) }) { ItemIcon(drag.item, size) }
+}
+
+@Composable
+private fun Pill(text: String, on: Boolean, modifier: Modifier) = Box(
+    modifier.height(56.dp).background(if (on) Ink.accent else Ink.field, RoundedCornerShape(18.dp))
+        .border(1.dp, if (on) Ink.accent else Ink.line, RoundedCornerShape(18.dp)),
+    Alignment.Center,
+) { Label(text, size = 15, color = if (on) Ink.header else Ink.text, lines = 1) }
+
+fun Context.tell(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+/** Bırakılan öğeyi yeni yerine yazar. Sütundan ve ana ekrandan alınan taşınır, listeden alınan eklenir. */
+fun App.drop(state: HomeState) {
+    val drag = state.drag ?: return
+    val key = drag.item.key
+    val zone = state.zone()
+    val slots = state.slots[zone]
+    val before = slots?.let { it.keys.getOrNull(it.index(drag.at)) }
+    val spot = if (zone == Zone.HOME) state.spot(drag) else null
+    state.drag = null
+
+    fun leave() {
+        if (drag.from == Place.DOCK) settings.update { it.copy(dock = it.dock.orEmpty() - key) }
+        if (drag.from == Place.HOME) widgetItems.update { all -> all.filter { it.app != key } }
+    }
+    when (zone) {
+        Zone.DOCK -> {
+            if (drag.from == Place.HOME) leave()
+            settings.update { it.copy(dock = moveBefore(it.dock.orEmpty(), key, before)) }
+        }
+        Zone.HOME -> if (spot == null) tell("Ana ekranda yer yok") else {
+            if (drag.from == Place.DOCK) leave()
+            widgetItems.update { all -> all.filter { it.app != key } + spot }
+        }
+        Zone.PIN -> {
+            leave()
+            settings.update { it.copy(favorites = moveBefore(it.favorites, key, null)) }
+            tell("Sık kullanılanlara eklendi")
+        }
+        Zone.SECOND -> if (drag.from == Place.DOCK || drag.from == Place.HOME) leave() else {
+            settings.update { it.copy(side = moveBefore(it.side.orEmpty(), key, null)) }
+            tell("Yan panele eklendi")
+        }
+        Zone.SIDE -> settings.update { it.copy(side = moveBefore(it.side.orEmpty(), key, before)) }
+        Zone.FAVORITES -> if (slots != null) settings.update { it.copy(favorites = pinAt(slots.keys, it.favorites, key, slots.index(drag.at))) }
+        Zone.TO_HOME, null -> Unit
+    }
+}

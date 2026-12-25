@@ -65,7 +65,7 @@ fun AppListPanel(state: HomeState, all: List<AppEntry>, listen: () -> Unit) {
     val scope = rememberCoroutineScope()
     var letter by remember { mutableStateOf<String?>(null) }
     // Kapanınca başa dön; bir sonraki açılış hep A'dan başlar.
-    LaunchedEffect(state.panel) { if (state.panel == null) grid.scrollToItem(0) }
+    LaunchedEffect(state.panel, state.drag == null) { if (state.panel == null && state.drag == null) grid.scrollToItem(0) }
 
     Column(Modifier.fillMaxSize()) {
         SearchBar({ state.open(Panel.SEARCH) }, listen)
@@ -130,20 +130,27 @@ fun FavoritesPanel(state: HomeState, all: List<AppEntry>) {
     val app = LocalContext.current.app
     val s = LocalSettings.current
     val usage by app.usage.flow.collectAsStateWithLifecycle()
-    val top = remember(all, usage, s.hidden, s.favoriteColumns, s.favoriteRows) {
+    val top = remember(all, usage, s.hidden, s.favorites, s.favoriteColumns, s.favoriteRows) {
         val now = System.currentTimeMillis()
-        val pinned = (s.dock.orEmpty() + s.side.orEmpty()).withIndex().associate { it.value to it.index }
+        val chosen = (s.dock.orEmpty() + s.side.orEmpty()).withIndex().associate { it.value to it.index }
+        val pinned = s.favorites.withIndex().associate { it.value to it.index }
         all.filter { it.key !in s.hidden && it.packageName != app.packageName }
-            // Henüz kullanım yoksa seçili uygulamalar öne gelir.
-            .sortedWith(compareByDescending<AppEntry> { usage[it.key].now(now) }.thenBy { pinned[it.key] ?: Int.MAX_VALUE })
-            .take(s.favoriteColumns * s.favoriteRows)
+            // Önce sabitlenenler, sonra çok açılanlar. Henüz kullanım yoksa seçili uygulamalar öne gelir.
+            .sortedWith(
+                compareBy<AppEntry> { pinned[it.key] ?: Int.MAX_VALUE }.thenByDescending { usage[it.key].now(now) }
+                    .thenBy { chosen[it.key] ?: Int.MAX_VALUE },
+            )
+            .take(s.favoriteColumns * s.favoriteRows).map { Item.Single(it) }
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp), Alignment.Center) {
         val row = min(92.dp, maxHeight / s.favoriteRows)
-        Column {
-            top.chunked(s.favoriteColumns).forEach { line ->
+        val slots = arranged(state, Zone.FAVORITES, Place.FAVORITES, top) { at, count ->
+            gridIndex(state.zones[Zone.FAVORITES]!!.box(), at, s.favoriteColumns, count)
+        }
+        Column(Modifier.zone(state, Zone.FAVORITES)) {
+            slots.chunked(s.favoriteColumns).forEach { line ->
                 Row(Modifier.fillMaxWidth().height(row)) {
-                    line.forEach { Box(Modifier.weight(1f)) { Tile(state, Item.Single(it)) } }
+                    line.forEach { Box(Modifier.weight(1f)) { Tile(state, it, from = Place.FAVORITES) } }
                     repeat(s.favoriteColumns - line.size) { Box(Modifier.weight(1f)) }
                 }
             }
@@ -155,13 +162,14 @@ fun FavoritesPanel(state: HomeState, all: List<AppEntry>) {
 fun SidePanel(state: HomeState, byKey: Map<String, AppEntry>, listen: () -> Unit) {
     val s = LocalSettings.current
     val items = remember(s.side, s.folders, byKey) { resolve(s.side.orEmpty(), byKey, s.folders) }
+    val slots = arranged(state, Zone.SIDE, Place.SIDE, items) { at, count -> gridIndex(state.zones[Zone.SIDE]!!.box(), at, 4, count) }
     Column(Modifier.fillMaxSize()) {
         SearchBar({ state.open(Panel.SEARCH) }, listen)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Column(Modifier.padding(top = 56.dp, bottom = 12.dp)) {
-                items.chunked(4).forEach { line ->
+            Column(Modifier.padding(top = 56.dp, bottom = 12.dp).zone(state, Zone.SIDE)) {
+                slots.chunked(4).forEach { line ->
                     Row(Modifier.fillMaxWidth()) {
-                        line.forEach { Box(Modifier.weight(1f)) { Tile(state, it) } }
+                        line.forEach { Box(Modifier.weight(1f)) { Tile(state, it, from = Place.SIDE) } }
                         repeat(4 - line.size) { Box(Modifier.weight(1f)) }
                     }
                 }

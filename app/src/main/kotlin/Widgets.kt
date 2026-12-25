@@ -15,7 +15,7 @@ import kotlin.math.ceil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-const val HOME_COLUMNS = 6
+const val HOME_COLUMNS = 8
 const val PAGE_COLUMNS = 8
 
 /** Widget kimliklerini, yerlerini ve güncelleme dinleyicisini yönetir. */
@@ -26,8 +26,8 @@ class Widgets(private val app: App) {
     val revision = changes.asStateFlow()
 
     /** Ekran ölçülünce yazılır; yeni widget'ın boyunu hücreye çevirmek için gerekir. */
-    var homeRows = 8
-    var homeCell = 46f
+    var homeRows = 12
+    var homeCell = 35f
     var pageCell = 43f
 
     val host = object : AppWidgetHost(app, 1024) {
@@ -43,6 +43,18 @@ class Widgets(private val app: App) {
     fun start() { runCatching { host.startListening() } }
     fun stop() { runCatching { host.stopListening() } }
 
+    /** Ekranda görünen yerleşim. Kaldırılmış uygulamanın yeri başkasını engellemesin. */
+    fun live(): List<WidgetItem> {
+        val apps = app.apps.all.value
+        val folders = app.settings.value.folders
+        val present = app.widgetItems.value.filter { i ->
+            i.app == null || apps.any { it.key == i.app } || folders.any { FOLDER_PREFIX + it.id == i.app }
+        }
+        return settle(present, HOME_COLUMNS, homeRows)
+    }
+
+    fun newAppId() = minOf(0, app.widgetItems.value.minOfOrNull { it.id } ?: 0) - 1
+
     fun info(id: Int): AppWidgetProviderInfo? = manager.getAppWidgetInfo(id)
 
     fun rowsOf(area: Area) = if (area == Area.HOME) homeRows else null
@@ -56,11 +68,12 @@ class Widgets(private val app: App) {
             return WidgetItem(id, a, 0, 0, ceil(info.minWidth / cell).toInt().coerceAtLeast(2), ceil(info.minHeight / cell).toInt().coerceAtLeast(2))
         }
         var placed = area
-        app.widgetItems.update { all ->
+        app.widgetItems.update { stored ->
+            val all = live()
             val spot = (if (area == Area.HOME) firstFree(sized(Area.HOME), all, HOME_COLUMNS, homeRows) else null)
                 ?: firstFree(sized(Area.PAGE), all, PAGE_COLUMNS, null)!!
             placed = spot.area
-            all + spot
+            stored + spot
         }
         return placed
     }
@@ -76,7 +89,7 @@ class Widgets(private val app: App) {
     }
 
     private fun change(item: WidgetItem): Boolean {
-        val ok = fits(item, app.widgetItems.value, columnsOf(item.area), rowsOf(item.area))
+        val ok = fits(item, live(), columnsOf(item.area), rowsOf(item.area))
         if (ok) app.widgetItems.update { all -> all.map { if (it.id == item.id) item else it } }
         return ok
     }
@@ -84,7 +97,7 @@ class Widgets(private val app: App) {
     /** Diğer alana taşır; yer yoksa false. */
     fun moveToOther(item: WidgetItem): Boolean {
         val area = if (item.area == Area.HOME) Area.PAGE else Area.HOME
-        val spot = firstFree(item.copy(area = area), app.widgetItems.value, columnsOf(area), rowsOf(area)) ?: return false
+        val spot = firstFree(item.copy(area = area), live(), columnsOf(area), rowsOf(area)) ?: return false
         app.widgetItems.update { all -> all.map { if (it.id == item.id) spot else it } }
         return true
     }
