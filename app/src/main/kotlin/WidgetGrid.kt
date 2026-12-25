@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons.Rounded
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.runtime.Composable
@@ -38,9 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -70,11 +72,14 @@ fun HomeWidgets(state: HomeState, byKey: Map<String, AppEntry>, modifier: Modifi
                 val x = ((drag.at.x - area.left) / px - APP_CELLS / 2f).roundToInt()
                 val y = ((drag.at.y - area.top) / px - APP_CELLS / 2f).roundToInt()
                 val others = app.widgets.live().filter { it.app != key }
-                nearestFree(WidgetItem(app.widgets.newAppId(), Area.HOME, x, y, APP_CELLS, APP_CELLS, key), others, HOME_COLUMNS, rows)
+                val wanted = WidgetItem(app.widgets.newAppId(), Area.HOME, x, y, APP_CELLS, APP_CELLS, key)
+                // Uygulamalar birbiriyle hizalı dursun diye önce yarım ikon adımıyla ara.
+                nearestFree(wanted, others, HOME_COLUMNS, rows, APP_CELLS / 2) ?: nearestFree(wanted, others, HOME_COLUMNS, rows)
             }
         }
     }
-    WidgetGrid(state, items.filter { it.area == Area.HOME }, cell)
+    // Düzenlenen widget ve çubuğu uygulamaların önünde dursun.
+    WidgetGrid(state, items.filter { it.area == Area.HOME }, cell, Modifier.zIndex(if (state.editing != null) 1f else 0f))
     items.filter { it.app != null }.forEach { i ->
         val item = remember(i.app, byKey, s.folders) { resolve(listOf(i.app!!), byKey, s.folders).firstOrNull() }
         if (item != null && !(state.drag?.from == Place.HOME && state.drag?.item?.key == i.app)) Box(
@@ -88,8 +93,8 @@ fun HomeWidgets(state: HomeState, byKey: Map<String, AppEntry>, modifier: Modifi
     )
 }
 
-/** Ana ekrana konan uygulama 2 x 2 hücre kaplar. */
-private const val APP_CELLS = 2
+/** Ana ekrana konan uygulamanın kenarı, hücre. */
+private const val APP_CELLS = 6
 
 private fun cell(width: Dp) = width / HOME_COLUMNS
 
@@ -103,7 +108,7 @@ fun WidgetPage(state: HomeState, add: () -> Unit) {
             val cell = maxWidth / PAGE_COLUMNS
             SideEffect { app.widgets.pageCell = cell.value }
             // Düzenlerken altta boş satır bırak ki aşağı da taşınabilsin.
-            val extra = if (state.editing != null) 4 else 0
+            val extra = if (state.editing != null) 12 else 0
             WidgetGrid(state, mine, cell, Modifier.fillMaxWidth().height(cell * ((mine.maxOfOrNull { it.y + it.h } ?: 0) + extra)))
         }
         if (mine.isEmpty()) Label(
@@ -133,18 +138,29 @@ private fun PlacedWidget(state: HomeState, item: WidgetItem, cell: Dp, revision:
     val px = with(LocalDensity.current) { cell.toPx() }
     // Parmak izlenirken yalnızca bu widget'ın yeri ve boyu oynar, kayıt bırakınca yapılır.
     var move by remember { mutableStateOf(Offset.Zero) }
-    var grow by remember { mutableStateOf(Offset.Zero) }
+    var pull by remember { mutableStateOf(Rect.Zero) }
     val current by rememberUpdatedState(item)
+    fun target() = current.let { it.copy(x = it.x + (move.x / px).roundToInt(), y = it.y + (move.y / px).roundToInt()) }
+    fun drop() {
+        if (!app.widgets.move(target())) context.tell("Burada yer yok")
+        move = Offset.Zero
+    }
+    val moving by remember { derivedStateOf { move != Offset.Zero } }
+    if (moving) {
+        val wanted by remember(px) { derivedStateOf { target() } }
+        val spot = remember(wanted) { app.widgets.plan(wanted)?.first() }
+        if (spot != null) Gap(Modifier.offset(cell * spot.x, cell * spot.y).size(cell * spot.w, cell * spot.h).padding(WIDGET_GAP.dp))
+    }
 
     Box(
         Modifier
             .zIndex(if (editing) 1f else 0f)
-            .offset { IntOffset((item.x * px + move.x).roundToInt(), (item.y * px + move.y).roundToInt()) }
+            .offset { IntOffset((item.x * px + move.x + pull.left).roundToInt(), (item.y * px + move.y + pull.top).roundToInt()) }
             .size(
-                with(LocalDensity.current) { (item.w * px + grow.x).coerceAtLeast(px).toDp() },
-                with(LocalDensity.current) { (item.h * px + grow.y).coerceAtLeast(px).toDp() },
+                with(LocalDensity.current) { (item.w * px - pull.left + pull.right).coerceAtLeast(MIN_CELLS * px).toDp() },
+                with(LocalDensity.current) { (item.h * px - pull.top + pull.bottom).coerceAtLeast(MIN_CELLS * px).toDp() },
             )
-            .padding(4.dp),
+            .padding(WIDGET_GAP.dp),
     ) {
         if (info == null) Box(
             Modifier.fillMaxSize().background(Ink.field, RoundedCornerShape(16.dp))
@@ -154,7 +170,17 @@ private fun PlacedWidget(state: HomeState, item: WidgetItem, cell: Dp, revision:
         else AndroidView(
             factory = { app.widgets.host.createView(it, item.id, info) },
             modifier = Modifier.fillMaxSize(),
-            update = { (it as WidgetView).onHold = if (locked) null else ({ state.editing = item.id }) },
+            update = {
+                it as WidgetView
+                it.onHold = if (locked) null else ({ state.editing = item.id })
+                it.onDrag = { x, y -> move = Offset(x, y) }
+                it.onDrop = { moved ->
+                    if (moved) {
+                        drop()
+                        state.editing = null
+                    } else move = Offset.Zero
+                }
+            },
         )
 
         if (editing) {
@@ -162,41 +188,63 @@ private fun PlacedWidget(state: HomeState, item: WidgetItem, cell: Dp, revision:
                 Modifier.fillMaxSize().border(1.5.dp, Ink.accent, RoundedCornerShape(16.dp)).pointerInput(item.id, px) {
                     detectDragGestures(
                         onDragCancel = { move = Offset.Zero },
-                        onDragEnd = {
-                            val c = current
-                            app.widgets.move(c.copy(x = c.x + (move.x / px).roundToInt(), y = c.y + (move.y / px).roundToInt()))
-                            move = Offset.Zero
-                        },
+                        onDragEnd = { drop() },
                     ) { change, d ->
                         change.consume()
                         move += d
                     }
                 },
             )
-            EditBar(state, item, info, Modifier.align(Alignment.Center).wrapContentWidth(unbounded = true))
-            Box(
-                Modifier.align(Alignment.BottomEnd).offset(12.dp, 12.dp).size(40.dp).background(Ink.accent, CircleShape).pointerInput(item.id, px) {
-                    detectDragGestures(
-                        onDragCancel = { grow = Offset.Zero },
-                        onDragEnd = {
-                            val c = current
-                            app.widgets.resize(
-                                c.copy(
-                                    w = (c.w + (grow.x / px).roundToInt()).coerceAtLeast(1),
-                                    h = (c.h + (grow.y / px).roundToInt()).coerceAtLeast(1),
-                                ),
-                            )
-                            grow = Offset.Zero
+            // Çubuk widget'ı kapatmasın: üstte yer varsa üstte, yoksa altta durur.
+            val above = cell * item.y >= BAR
+            val below = item.area == Area.PAGE || cell * (app.widgets.homeRows - item.y - item.h) >= BAR
+            val bar = when {
+                above -> Modifier.align(Alignment.TopCenter).offset(y = -BAR)
+                below -> Modifier.align(Alignment.BottomCenter).offset(y = BAR)
+                else -> Modifier.align(Alignment.Center)
+            }
+            if (!moving) EditBar(state, item, info, bar.wrapContentWidth(unbounded = true))
+            Grip.entries.forEach { edge ->
+                Box(
+                    Modifier.align(edge.at).offset(edge.out.first.dp, edge.out.second.dp).size(40.dp)
+                        .semantics { contentDescription = edge.title }
+                        .pointerInput(item.id, px) {
+                            detectDragGestures(
+                                onDragCancel = { pull = Rect.Zero },
+                                onDragEnd = {
+                                    val c = current
+                                    fun cells(v: Float) = (v / px).roundToInt()
+                                    val area = c.area
+                                    val to = stretch(
+                                        c, cells(pull.left), cells(pull.top), cells(pull.right), cells(pull.bottom),
+                                        app.widgets.columnsOf(area), app.widgets.rowsOf(area), MIN_CELLS,
+                                    )
+                                    if (to != c && !app.widgets.resize(c, to)) context.tell("Büyütmek için yer yok")
+                                    pull = Rect.Zero
+                                },
+                            ) { change, d ->
+                                change.consume()
+                                pull = edge.pull(pull, d)
+                            }
                         },
-                    ) { change, d ->
-                        change.consume()
-                        grow += d
-                    }
-                },
-                Alignment.Center,
-            ) { Glyph(Rounded.OpenInFull, "Boyutlandır", size = 18.dp, tint = Ink.sheet) }
+                    Alignment.Center,
+                ) { Box(Modifier.size(edge.look.first.dp, edge.look.second.dp).background(Ink.accent, CircleShape)) }
+            }
         }
     }
+}
+
+private val BAR = 56.dp
+
+/** Boyutlandırma tutamaçları: dört kenar ve sağ alt köşe. */
+private enum class Grip(
+    val title: String, val at: Alignment, val out: Pair<Int, Int>, val look: Pair<Int, Int>, val pull: (Rect, Offset) -> Rect,
+) {
+    LEFT("Soldan boyutlandır", Alignment.CenterStart, -20 to 0, 6 to 28, { r, d -> r.copy(left = r.left + d.x) }),
+    TOP("Üstten boyutlandır", Alignment.TopCenter, 0 to -20, 28 to 6, { r, d -> r.copy(top = r.top + d.y) }),
+    RIGHT("Sağdan boyutlandır", Alignment.CenterEnd, 20 to 0, 6 to 28, { r, d -> r.copy(right = r.right + d.x) }),
+    BOTTOM("Alttan boyutlandır", Alignment.BottomCenter, 0 to 20, 28 to 6, { r, d -> r.copy(bottom = r.bottom + d.y) }),
+    CORNER("Köşeden boyutlandır", Alignment.BottomEnd, 14 to 14, 18 to 18, { r, d -> r.copy(right = r.right + d.x, bottom = r.bottom + d.y) }),
 }
 
 @Composable

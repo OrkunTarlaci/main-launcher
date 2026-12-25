@@ -15,8 +15,10 @@ import kotlin.math.ceil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-const val HOME_COLUMNS = 8
-const val PAGE_COLUMNS = 8
+const val HOME_COLUMNS = 24
+const val PAGE_COLUMNS = 24
+/** Bir widget en az bu kadar hücre olur; daha küçüğü parmakla tutulmuyor. */
+const val MIN_CELLS = 3
 
 /** Widget kimliklerini, yerlerini ve güncelleme dinleyicisini yönetir. */
 class Widgets(private val app: App) {
@@ -26,9 +28,9 @@ class Widgets(private val app: App) {
     val revision = changes.asStateFlow()
 
     /** Ekran ölçülünce yazılır; yeni widget'ın boyunu hücreye çevirmek için gerekir. */
-    var homeRows = 12
-    var homeCell = 35f
-    var pageCell = 43f
+    var homeRows = 36
+    var homeCell = 11.7f
+    var pageCell = 14.3f
 
     val host = object : AppWidgetHost(app, 1024) {
         override fun onCreateView(context: Context, id: Int, info: AppWidgetProviderInfo?): AppWidgetHostView = WidgetView(context)
@@ -65,7 +67,10 @@ class Widgets(private val app: App) {
         val density = app.resources.displayMetrics.density
         fun sized(a: Area): WidgetItem {
             val cell = (if (a == Area.HOME) homeCell else pageCell) * density
-            return WidgetItem(id, a, 0, 0, ceil(info.minWidth / cell).toInt().coerceAtLeast(2), ceil(info.minHeight / cell).toInt().coerceAtLeast(2))
+            // Hücrenin kendi kenar boşluğu widget'ın istediği yerden yemesin.
+            val gap = 2 * WIDGET_GAP * density
+            fun cells(min: Int) = ceil((min + gap) / cell).toInt().coerceAtLeast(2 * MIN_CELLS)
+            return WidgetItem(id, a, 0, 0, cells(info.minWidth), cells(info.minHeight))
         }
         var placed = area
         app.widgetItems.update { stored ->
@@ -78,20 +83,32 @@ class Widgets(private val app: App) {
         return placed
     }
 
-    fun resize(item: WidgetItem) = change(clamp(item, columnsOf(item.area), rowsOf(item.area)))
+    /** Büyüyen widget komşularını aşağı iter; yer kalmayınca sığdığı kadar büyür. */
+    fun resize(from: WidgetItem, to: WidgetItem): Boolean = save(resized(from, to, live(), columnsOf(to.area), rowsOf(to.area)))
 
     /** Taşırken boyut korunur: kenara dayanan widget küçülmez, içeride durur. */
-    fun move(item: WidgetItem): Boolean {
-        val cols = columnsOf(item.area)
-        val rows = rowsOf(item.area)
-        val y = item.y.coerceAtLeast(0).let { if (rows == null) it else it.coerceAtMost((rows - item.h).coerceAtLeast(0)) }
-        return change(item.copy(x = item.x.coerceIn(0, (cols - item.w).coerceAtLeast(0)), y = y))
+    private fun inside(item: WidgetItem): WidgetItem {
+        val y = item.y.coerceIn(0, rowsOf(item.area)?.let { (it - item.h).coerceAtLeast(0) } ?: Int.MAX_VALUE)
+        return item.copy(x = item.x.coerceIn(0, (columnsOf(item.area) - item.w).coerceAtLeast(0)), y = y)
     }
 
-    private fun change(item: WidgetItem): Boolean {
-        val ok = fits(item, live(), columnsOf(item.area), rowsOf(item.area))
-        if (ok) app.widgetItems.update { all -> all.map { if (it.id == item.id) item else it } }
-        return ok
+    /** Konduğu yerdekiler aşağı kayar; buna yer yoksa en yakın boş yere gider. */
+    fun move(item: WidgetItem): Boolean = save(plan(item))
+
+    /** İlk öğe taşınanın konacağı yerdir. */
+    fun plan(item: WidgetItem): List<WidgetItem>? {
+        val spot = inside(item)
+        val cols = columnsOf(item.area)
+        val rows = rowsOf(item.area)
+        val all = live()
+        return makeRoom(spot, all, cols, rows) ?: rows?.let { nearestFree(spot, all, cols, it) }?.let(::listOf)
+    }
+
+    private fun save(changed: List<WidgetItem>?): Boolean {
+        if (changed == null) return false
+        val byId = changed.associateBy { it.id }
+        app.widgetItems.update { all -> all.map { byId[it.id] ?: it } }
+        return true
     }
 
     /** Diğer alana taşır; yer yoksa false. */
@@ -114,16 +131,26 @@ class Widgets(private val app: App) {
     }
 }
 
+/** Widget'ların arasındaki boşluğun yarısı, dp. */
+const val WIDGET_GAP = 4
+
 /** Widget'ın kendi dokunuşlarını bozmadan uzun basmayı yakalar. */
 class WidgetView(context: Context) : AppWidgetHostView(context) {
     var onHold: (() -> Unit)? = null
+    /** Basılı tuttuktan sonra parmağın aldığı yol. Görünüm de oynadığı için ekran koordinatıyla ölçülür. */
+    var onDrag: ((Float, Float) -> Unit)? = null
+    var onDrop: ((moved: Boolean) -> Unit)? = null
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var held = false
     private var x = 0f
     private var y = 0f
+    private var rawX = 0f
+    private var rawY = 0f
+    private var moved = false
     private val hold = Runnable {
         val action = onHold ?: return@Runnable
         held = true
+        parent?.requestDisallowInterceptTouchEvent(true) // Panel hareketi ve kaydırma araya girmesin
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         action()
     }
@@ -132,13 +159,24 @@ class WidgetView(context: Context) : AppWidgetHostView(context) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 held = false
+                moved = false
+                rawX = e.rawX
+                rawY = e.rawY
                 x = e.x
                 y = e.y
                 removeCallbacks(hold)
                 postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
             }
-            MotionEvent.ACTION_MOVE -> if (abs(e.x - x) > slop || abs(e.y - y) > slop) removeCallbacks(hold)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> removeCallbacks(hold)
+            MotionEvent.ACTION_MOVE -> if (held) {
+                val dx = e.rawX - rawX
+                val dy = e.rawY - rawY
+                if (abs(dx) > slop || abs(dy) > slop) moved = true
+                if (moved) onDrag?.invoke(dx, dy)
+            } else if (abs(e.x - x) > slop || abs(e.y - y) > slop) removeCallbacks(hold)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(hold)
+                if (held) onDrop?.invoke(moved && e.actionMasked == MotionEvent.ACTION_UP)
+            }
         }
         return super.dispatchTouchEvent(e)
     }
@@ -149,12 +187,28 @@ class WidgetView(context: Context) : AppWidgetHostView(context) {
 
     override fun onDetachedFromWindow() {
         removeCallbacks(hold)
+        removeCallbacks(report)
         super.onDetachedFromWindow()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        // Parmak çekerken her karede sağlayıcıyı uyandırma, durunca bir kez bildir.
+        removeCallbacks(report)
+        if (w > 0 && h > 0) postDelayed(report, 120)
+    }
+
+    private val report = Runnable {
+        val info = appWidgetInfo ?: return@Runnable
+        // Sistem bildirilen boydan kendi boşluğunu düşer; o boşluğu kaldırdığımız için geri ekle.
+        val p = getDefaultPaddingForWidget(context, info.provider, null)
         val d = resources.displayMetrics.density
-        if (w > 0 && h > 0 && appWidgetInfo != null) post { updateAppWidgetSize(Bundle(), listOf(SizeF(w / d, h / d))) }
+        updateAppWidgetSize(Bundle(), listOf(SizeF((width + p.left + p.right) / d, (height + p.top + p.bottom) / d)))
+    }
+
+    /** Android her widget'ın içine boşluk ekler; dar widget'larda yazıyı kesiyordu. Aralığı ızgara veriyor. */
+    override fun setAppWidget(id: Int, info: AppWidgetProviderInfo?) {
+        super.setAppWidget(id, info)
+        setPadding(0, 0, 0, 0)
     }
 }

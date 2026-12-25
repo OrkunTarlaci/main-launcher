@@ -58,10 +58,37 @@ class LogicTest {
     @Test fun genisWidgetAlanaSigdirilir() = assertEquals(6, firstFree(w(1, 0, 0, 9, 2), emptyList(), 6, 4)!!.w)
 
     @Test fun boyutlandirmaKenardaDurur() {
-        assertEquals(w(1, 3, 2, 3, 2), clamp(w(1, 3, 2, 9, 9), 6, 4))
-        assertEquals(w(1, 0, 0, 2, 2), clamp(w(1, -2, -1, 2, 2), 6, 4))
-        assertEquals("sayfa aşağı sınırsız", 40, clamp(w(1, 0, 0, 2, 40), 8, null).h)
+        val i = w(1, 3, 2, 3, 2)
+        assertEquals(w(1, 3, 2, 3, 2), stretch(i, 0, 0, 9, 0, 6, 4, 1))
+        assertEquals("sol kenar çekilince sağ kenar oynamaz", w(1, 0, 2, 6, 2), stretch(i, -9, 0, 0, 0, 6, 4, 1))
+        assertEquals("en küçük boy", w(1, 4, 2, 2, 2), stretch(i, 9, 0, 0, 0, 6, 4, 2))
+        assertEquals("sayfa aşağı sınırsız", 42, stretch(i, 0, 0, 0, 40, 8, null, 1).h)
     }
+
+    @Test fun buyuyenWidgetKomsuyuIter() {
+        val a = w(1, 0, 0, 8, 2, Area.HOME)
+        val all = listOf(a, w(2, 0, 2, 8, 3, Area.HOME), w(3, 0, 5, 8, 3, Area.HOME))
+        val r = resized(a, a.copy(h = 4), all, 8, 12)!!.sortedBy { it.id }
+        assertEquals(listOf(0, 4, 7), r.map { it.y })
+        assertEquals("yer kadar büyür", 6, resized(a, a.copy(h = 9), all, 8, 12)!!.first { it.id == 1 }.h)
+        assertNull("hiç yer yok", resized(a, a.copy(h = 4), all, 8, 8))
+    }
+
+    @Test fun tasinanWidgetUstundekileriIter() {
+        val all = listOf(w(1, 0, 0, 8, 2, Area.HOME), w(2, 0, 2, 8, 3, Area.HOME))
+        val r = makeRoom(all[1].copy(y = 0), all, 8, 12)!!.associate { it.id to it.y }
+        assertEquals(mapOf(2 to 0, 1 to 3), r)
+    }
+
+    @Test fun alttaYerYoksaKomsuYanaGecer() {
+        val app = w(-1, 2, 8, 2, 2, Area.HOME)
+        val wide = w(1, 0, 4, 4, 6, Area.HOME)
+        val r = makeRoom(wide, listOf(wide.copy(y = 0), app), 8, 10)!!
+        assertEquals(wide, r[0])
+        assertTrue(r.all { fits(it, r, 8, 10) })
+    }
+
+    @Test fun inceIzgaraYerlesimiKorur() = assertEquals(w(1, 3, 6, 9, 12, Area.HOME), finer(listOf(w(1, 1, 2, 3, 4, Area.HOME))).single())
 
     @Test fun enYakinBosYereKonur() {
         val all = listOf(w(1, 0, 0, 4, 2, Area.HOME))

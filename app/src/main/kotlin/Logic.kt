@@ -104,18 +104,11 @@ fun fits(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int?): Boolea
     item.x >= 0 && item.y >= 0 && item.w >= 1 && item.h >= 1 && item.x + item.w <= cols &&
         (rows == null || item.y + item.h <= rows) && all.none { it.id != item.id && it.overlaps(item) }
 
-/** Kenardan taşan taşıma ve boyutlandırmayı alanın içine çeker. */
-fun clamp(item: WidgetItem, cols: Int, rows: Int?): WidgetItem {
-    val x = item.x.coerceIn(0, cols - 1)
-    val y = item.y.coerceIn(0, (rows ?: Int.MAX_VALUE) - 1)
-    return item.copy(x = x, y = y, w = item.w.coerceIn(1, cols - x), h = item.h.coerceIn(1, rows?.minus(y) ?: Int.MAX_VALUE))
-}
-
 /** İstenen yere en yakın boş yer. */
-fun nearestFree(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int): WidgetItem? {
+fun nearestFree(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int, step: Int = 1): WidgetItem? {
     var best: WidgetItem? = null
     var distance = Int.MAX_VALUE
-    for (y in 0..rows - item.h) for (x in 0..cols - item.w) {
+    for (y in 0..rows - item.h step step) for (x in 0..cols - item.w step step) {
         val d = (x - item.x) * (x - item.x) + (y - item.y) * (y - item.y)
         if (d >= distance) continue
         val c = item.copy(x = x, y = y)
@@ -125,6 +118,49 @@ fun nearestFree(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int): 
         }
     }
     return best
+}
+
+/** 0.1.3'te hücre üçe bölündü ki widget'lar ince ayarla boyutlansın. */
+fun finer(items: List<WidgetItem>): List<WidgetItem> = items.map { it.copy(x = it.x * 3, y = it.y * 3, w = it.w * 3, h = it.h * 3) }
+
+/** Kenarları hücre cinsinden kaydırır; alanın dışına çıkmaz, [min] hücreden küçülmez. */
+fun stretch(item: WidgetItem, left: Int, top: Int, right: Int, bottom: Int, cols: Int, rows: Int?, min: Int): WidgetItem {
+    val endX = item.x + item.w
+    val endY = item.y + item.h
+    val l = (item.x + left).coerceIn(0, maxOf(0, endX - min))
+    val t = (item.y + top).coerceIn(0, maxOf(0, endY - min))
+    val r = (endX + right).coerceAtMost(cols).coerceAtLeast(l + min)
+    val b = (endY + bottom).coerceAtMost(rows ?: Int.MAX_VALUE).coerceAtLeast(t + min)
+    return item.copy(x = l, y = t, w = r - l, h = b - t)
+}
+
+/** [item] istediği yere konur, çakışanlar aşağı itilir; altta yer yoksa en yakın boşluğa geçer. Sığmıyorsa null. */
+fun makeRoom(item: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int?): List<WidgetItem>? {
+    if (!fits(item, emptyList(), cols, rows)) return null
+    val placed = mutableListOf(item)
+    val others = all.filter { it.id != item.id && it.area == item.area }.sortedBy { it.y }
+    others.forEachIndexed { i, other ->
+        var o = other
+        while (true) o = o.copy(y = placed.filter { it.overlaps(o) }.maxOfOrNull { it.y + it.h } ?: break)
+        if (rows != null && o.y + o.h > rows) {
+            o = nearestFree(other, placed + others.drop(i + 1), cols, rows) ?: nearestFree(other, placed, cols, rows) ?: return null
+        }
+        placed += o
+    }
+    return placed
+}
+
+/** [from] boyutundan [to] boyutuna; tamamı sığmıyorsa sığan en büyük ara boya kadar. */
+fun resized(from: WidgetItem, to: WidgetItem, all: List<WidgetItem>, cols: Int, rows: Int?): List<WidgetItem>? {
+    val steps = listOf(to.x - from.x, to.y - from.y, to.w - from.w, to.h - from.h).maxOf { kotlin.math.abs(it) }
+    for (k in steps downTo 1) {
+        fun mid(a: Int, b: Int) = a + (b - a) * k / steps
+        val x = mid(from.x, to.x)
+        val y = mid(from.y, to.y)
+        val c = to.copy(x = x, y = y, w = mid(from.x + from.w, to.x + to.w) - x, h = mid(from.y + from.h, to.y + to.h) - y)
+        makeRoom(c, all, cols, rows)?.let { return it }
+    }
+    return null
 }
 
 /**

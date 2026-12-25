@@ -131,13 +131,14 @@ private fun Picker(onPick: (AppWidgetProviderInfo) -> Unit) {
 
 @Composable
 private fun ChoiceRow(choice: Choice, onClick: () -> Unit) {
-    val cell = LocalContext.current.app.widgets.pageCell * LocalContext.current.resources.displayMetrics.density
+    // Etiket alışıldık ölçüde: 3 ince hücre bir birim.
+    val cell = 3 * LocalContext.current.app.widgets.pageCell * LocalContext.current.resources.displayMetrics.density
     val info = choice.info
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp)) {
         Box(Modifier.fillMaxWidth().height(150.dp).background(Ink.sheet, RoundedCornerShape(16.dp)).padding(12.dp), Alignment.Center) { Preview(info) }
         Row(Modifier.padding(top = 8.dp)) {
             Label(choice.name, Modifier.weight(1f), lines = 1)
-            Label("${ceil(info.minWidth / cell).toInt().coerceIn(2, PAGE_COLUMNS)} × ${ceil(info.minHeight / cell).toInt().coerceAtLeast(2)}", color = Ink.soft)
+            Label("${ceil(info.minWidth / cell).toInt().coerceIn(2, PAGE_COLUMNS / 3)} × ${ceil(info.minHeight / cell).toInt().coerceAtLeast(2)}", color = Ink.soft)
         }
     }
 }

@@ -21,6 +21,10 @@ class App : Application() {
                 it.update(::widenHome)
                 prefs.edit { putBoolean("home8", true) }
             }
+            if (!prefs.getBoolean("grid24", false)) {
+                it.update(::finer)
+                prefs.edit { putBoolean("grid24", true) }
+            }
         }
     }
     val usage by lazy { Store(prefs, "usage", MapSerializer(String.serializer(), Usage.serializer()), emptyMap()) }
