@@ -205,9 +205,7 @@ private fun HomeContent(state: HomeState, byKey: Map<String, AppEntry>, perform:
             if (s.dockSide == DockSide.LEFT) SideDock(state, dock)
             Column(Modifier.weight(1f).fillMaxHeight().padding(start = 28.dp, end = 12.dp)) {
                 Clock(state)
-                FreeGrid(state, Area.HOME, byKey, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
-                    Label("Widget eklemek için boş yere basılı tut", Modifier.align(Alignment.Center), size = 14, color = Ink.soft, align = TextAlign.Center)
-                }
+                FreeGrid(state, Area.HOME, byKey, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
             }
             if (s.dockSide == DockSide.RIGHT) SideDock(state, dock)
         }

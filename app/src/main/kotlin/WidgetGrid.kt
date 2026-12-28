@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
 /** Uygulama ve widget'ların istenen yere konduğu alan: ana ekran ve üst panel. */
 @Composable
 fun FreeGrid(
-    state: HomeState, area: Area, byKey: Map<String, AppEntry>, modifier: Modifier, empty: @Composable BoxScope.() -> Unit,
+    state: HomeState, area: Area, byKey: Map<String, AppEntry>, modifier: Modifier, empty: @Composable BoxScope.() -> Unit = {},
 ) {
     val zone = if (area == Area.HOME) Zone.HOME else Zone.FAVORITES
     val place = if (area == Area.HOME) Place.HOME else Place.FAVORITES

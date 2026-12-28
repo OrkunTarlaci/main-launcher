@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.orkuntarlaci.sade"
         minSdk = 31
         targetSdk = 37
-        versionCode = 15
-        versionName = "0.1.14"
+        versionCode = 16
+        versionName = "0.1.15"
         buildConfigField("String", "REPO", "\"${providers.gradleProperty("launcher.repo").get()}\"")
         buildConfigField("boolean", "DOTS", "true")
     }
