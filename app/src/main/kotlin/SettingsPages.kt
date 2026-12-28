@@ -255,7 +255,7 @@ private fun UpdatePage() {
         is UpdateState.Available -> {
             Band("${u.release.tag} hazır")
             u.release.body?.trim()?.takeIf { it.isNotEmpty() }?.let { Note(it) }
-            val mb = (u.release.apk?.size ?: 0) / 1_000_000.0
+            val mb = (u.release.apk(BuildConfig.DOTS)?.size ?: 0) / 1_000_000.0
             ActionRow("İndir ve kur", "%.1f MB".format(TR, mb)) {
                 if (context.packageManager.canRequestPackageInstalls()) updater.download(u.release)
                 else {

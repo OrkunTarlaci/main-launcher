@@ -33,7 +33,8 @@ data class Asset(
 
 @Serializable
 data class Release(@SerialName("tag_name") val tag: String, val body: String? = null, val assets: List<Asset> = emptyList()) {
-    val apk: Asset? get() = assets.firstOrNull { it.name.endsWith(".apk") }
+    /** Noktasız sürüm yalnız kendi dosyasını alır; yoksa güncelleme yok sayılır. */
+    fun apk(dots: Boolean): Asset? = assets.firstOrNull { it.name.endsWith(".apk") && it.name.startsWith("noktasiz-") != dots }
 }
 
 sealed interface UpdateState {
@@ -67,7 +68,7 @@ class Updater(private val app: App) {
             state.value = try {
                 val release = withContext(Dispatchers.IO) { latest() }
                 prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
-                if (release?.apk != null && isNewer(release.tag, BuildConfig.VERSION_NAME)) UpdateState.Available(release) else UpdateState.Current
+                if (release?.apk(BuildConfig.DOTS) != null && isNewer(release.tag, BuildConfig.VERSION_NAME)) UpdateState.Available(release) else UpdateState.Current
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -79,7 +80,7 @@ class Updater(private val app: App) {
 
     fun download(release: Release) {
         if (busy) return
-        val asset = release.apk ?: return
+        val asset = release.apk(BuildConfig.DOTS) ?: return
         state.value = UpdateState.Downloading(release, 0)
         app.scope.launch {
             try {

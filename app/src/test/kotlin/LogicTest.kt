@@ -170,4 +170,12 @@ class LogicTest {
         assertEquals(listOf(0 to 0, 6 to 0, 12 to 0, 18 to 0, 24 to 0, 0 to 6, 6 to 6, 12 to 6), five.map { it.x to it.y })
         assertEquals("yer yetmezse dokunma", null, tidy(all, 18, 12, Area.TOP, 6))
     }
+
+    @Test fun herSurumKendiDosyasiniIndirir() {
+        fun release(vararg names: String) = Release("v1", assets = names.map { Asset(it, url = "") })
+        val both = release("main-launcher-1.apk", "noktasiz-main-launcher-1.apk")
+        assertEquals("main-launcher-1.apk", both.apk(dots = true)?.name)
+        assertEquals("noktasiz-main-launcher-1.apk", both.apk(dots = false)?.name)
+        assertNull("engellenen dosyaya dönmez", release("main-launcher-1.apk").apk(dots = false))
+    }
 }

@@ -19,7 +19,7 @@ Uygulamaların "ana ekrana ekle" isteği desteklenir. Simge veya küçük widget
 ## İzinler
 
 - **Kişiler:** favori kişiler ve aramada kişiler. İsteğe bağlı.
-- **Bildirim erişimi:** ikonlardaki nokta. Yalnızca hangi uygulamanın bildirimi olduğuna bakılır. İsteğe bağlı.
+- **Bildirim erişimi:** ikonlardaki nokta. Yalnızca hangi uygulamanın bildirimi olduğuna bakılır. İsteğe bağlı. Play Protect bu erişimi içeren uygulamayı dışarıdan kurarken engelleyebilir; `noktasiz-` ile başlayan APK bu erişimi hiç içermez.
 - **İnternet:** yalnızca bu depodaki yeni sürümü denetlemek ve indirmek için.
 
 ## Derleme

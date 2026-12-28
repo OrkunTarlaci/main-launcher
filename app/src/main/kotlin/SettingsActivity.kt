@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -139,7 +140,7 @@ private fun SettingsRoot(asked: Page?, shown: () -> Unit) {
             if (!isHome) ActionRow("Varsayılan launcher yap", "Ana ekran tuşu şu an başka bir launcher'ı açıyor") { context.openHomeSettings() }
             groups.forEach { (title, pages) ->
                 Band(title)
-                pages.forEach { p ->
+                pages.filter { it != Page.DOTS || BuildConfig.DOTS }.forEach { p ->
                     val warn = p == Page.SEARCH && s.searchContacts && !contacts || p == Page.DOTS && s.dots && !dots ||
                         p == Page.SIDE && s.sideContacts && !contacts
                     Row(
@@ -153,7 +154,7 @@ private fun SettingsRoot(asked: Page?, shown: () -> Unit) {
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 24.dp), Alignment.Center) { Label("Orkun Tarlacı tarafından geliştirildi", size = 13, color = Ink.soft) }
         }
     }
 }

@@ -18,9 +18,10 @@ android {
         applicationId = "io.github.orkuntarlaci.sade"
         minSdk = 31
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.1.11"
+        versionCode = 14
+        versionName = "0.1.13"
         buildConfigField("String", "REPO", "\"${providers.gradleProperty("launcher.repo").get()}\"")
+        buildConfigField("boolean", "DOTS", "true")
     }
 
     signingConfigs {
@@ -40,6 +41,12 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
         debug { applicationIdSuffix = ".debug" }
+        // Bildirim erişimi hiç içermeyen sürüm: Play Protect, dışarıdan kurulan uygulamalarda bu erişimi engeller.
+        create("noktasiz") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "DOTS", "false")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
