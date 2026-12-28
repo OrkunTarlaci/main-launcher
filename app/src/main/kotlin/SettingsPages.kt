@@ -137,10 +137,12 @@ fun PageContent(page: Page) {
 @Composable
 private fun GestureRow(title: String, selected: Action, onChange: (Action) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    if (open) ChoiceRow(title, Action.entries, selected, { it.title }) {
+    val app = LocalContext.current.app
+    val shown = app.usable(selected)
+    if (open) ChoiceRow(title, Action.entries.filter { app.usable(it) == it }, shown, { it.title }) {
         onChange(it)
         open = false
-    } else ActionRow(title, selected.title) { open = true }
+    } else ActionRow(title, shown.title) { open = true }
 }
 
 @Composable

@@ -7,7 +7,6 @@ Android 12 ve üzeri için hafif bir ana ekran. POCO X7 Pro (HyperOS 4, Android 
 | Yukarı kaydır | Alfabetik uygulama listesi |
 | Aşağı kaydır | Üst panel: uygulama ve widget'ları istediğin yere koy |
 | Soldan sağa | Hızlı uygulamalar ve favori kişiler |
-| Sağdan sola | Widget sayfası |
 | Boş yere basılı tut | Widget ekleme ve ayarlar |
 | Uygulamayı basılı tutup sürükle | Ana ekrana, sütuna, üst panele veya yan panele taşıma |
 | Saate basılı tut | Saat ve tarih boyutu |

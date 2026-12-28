@@ -279,10 +279,6 @@ private fun HomeMenu(state: HomeState, addWidget: (Area) -> Unit, perform: (Acti
         close()
         addWidget(Area.HOME)
     }
-    MenuRow(Rounded.Add, "Widget sayfasına ekle") {
-        close()
-        addWidget(Area.PAGE)
-    }
     MenuRow(Rounded.Schedule, "Saat ve tarih boyutu") { state.popup = Popup.ClockMenu }
     MenuRow(Rounded.Wallpaper, "Duvar kâğıdı seç") {
         close()

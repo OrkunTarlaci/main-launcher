@@ -29,6 +29,7 @@ enum class Action(val title: String) {
     LIST("Uygulama listesi"),
     FAVORITES("Üst panel"),
     SIDE("Yan panel"),
+    /** Eski sürümde widget konmuş sayfa; boşsa hiçbir yerde görünmez. */
     WIDGETS("Widget sayfası"),
     SEARCH("Arama"),
     NOTIFICATIONS("Bildirimleri aç"),

@@ -28,8 +28,8 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.ViewSidebar
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -119,10 +119,12 @@ fun FreeGrid(
 const val APP_CELLS = 6
 
 @Composable
-fun WidgetPage(state: HomeState, add: () -> Unit) {
+fun WidgetPage(state: HomeState) {
     val app = LocalContext.current.app
     val items by app.widgetItems.flow.collectAsStateWithLifecycle()
     val mine = items.filter { it.area == Area.PAGE }
+    // Son widget da gidince sayfa kalmaz.
+    LaunchedEffect(mine.isEmpty()) { if (mine.isEmpty() && state.panel == Panel.WIDGETS) state.close() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cell = maxWidth / PAGE_COLUMNS
@@ -131,11 +133,6 @@ fun WidgetPage(state: HomeState, add: () -> Unit) {
             val extra = if (state.editing != null) 12 else 0
             WidgetGrid(state, mine, DpSize(cell, cell), Modifier.fillMaxWidth().height(cell * ((mine.maxOfOrNull { it.y + it.h } ?: 0) + extra)))
         }
-        if (mine.isEmpty()) Label(
-            "Takvim, hava durumu, müzik gibi widget'ları buraya diz.",
-            Modifier.padding(top = 200.dp, start = 32.dp, end = 32.dp), size = 16, color = Ink.soft, align = TextAlign.Center,
-        )
-        Button("Widget ekle", Modifier.padding(vertical = 20.dp), onClick = add)
     }
 }
 
@@ -282,7 +279,6 @@ private fun EditBar(state: HomeState, item: WidgetItem, info: AppWidgetProviderI
         }
         if (item.area != Area.HOME) IconButton(Rounded.Home, "Ana ekrana taşı") { move(Area.HOME, "Ana ekranda") }
         if (item.area != Area.TOP) IconButton(Rounded.KeyboardArrowDown, "Üst panele taşı") { move(Area.TOP, "Üst panelde") }
-        if (item.area != Area.PAGE) IconButton(Rounded.Widgets, "Widget sayfasına taşı") { move(Area.PAGE, "Widget sayfasında") }
         if (info != null && app.widgets.fitsSide(info)) IconButton(Rounded.ViewSidebar, "Yan panele taşı") {
             state.editing = null
             app.widgets.toSide(item.id)

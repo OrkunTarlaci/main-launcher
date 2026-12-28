@@ -104,7 +104,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun perform(action: Action) {
-        when (action) {
+        when (app.usable(action)) {
             Action.NONE -> Unit
             Action.LIST -> state.open(Panel.LIST)
             Action.FAVORITES -> state.open(Panel.FAVORITES)
@@ -175,10 +175,11 @@ class HomeActivity : ComponentActivity() {
 
     private fun finishAdding() {
         val info = app.widgets.info(pendingId) ?: return abandon()
-        val placed = app.widgets.place(pendingId, info, pendingArea)
+        if (!app.widgets.place(pendingId, info, pendingArea)) {
+            fail("Burada bu widget'a yer yok")
+            return abandon()
+        }
         pendingId = AppWidgetManager.INVALID_APPWIDGET_ID
-        if (placed != pendingArea) fail("Burada yer yok, widget sayfasına eklendi")
-        if (placed == Area.PAGE) state.open(Panel.WIDGETS)
     }
 
     private fun abandon() {

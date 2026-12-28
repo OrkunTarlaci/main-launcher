@@ -116,17 +116,11 @@ class Widgets(private val app: App) {
     fun fitsSide(info: AppWidgetProviderInfo) = fits(info, 80, LIVE_HEIGHT)
     fun fitsDock(info: AppWidgetProviderInfo) = fits(info, app.settings.value.dockIcon + 8, app.settings.value.dockIcon + 8)
 
-    /** Seçilen yer doluysa widget sayfasına koyar. Nereye konduğunu döndürür. */
-    fun place(id: Int, info: AppWidgetProviderInfo, area: Area): Area {
-        var placed = area
-        app.widgetItems.update { stored ->
-            val all = live()
-            val spot = (if (area != Area.PAGE) firstFree(sized(id, info, area), all, columnsOf(area), rowsOf(area)) else null)
-                ?: firstFree(sized(id, info, Area.PAGE), all, PAGE_COLUMNS, null)!!
-            placed = spot.area
-            stored + spot
-        }
-        return placed
+    /** Alandaki ilk boş yere koyar. Yer yoksa false. */
+    fun place(id: Int, info: AppWidgetProviderInfo, area: Area): Boolean {
+        val spot = firstFree(sized(id, info, area), live(), columnsOf(area), rowsOf(area)) ?: return false
+        app.widgetItems.update { it + spot }
+        return true
     }
 
     /** Büyüyen widget komşularını aşağı iter; yer kalmayınca sığdığı kadar büyür. */
@@ -285,3 +279,8 @@ class WidgetView(context: Context) : AppWidgetHostView(context) {
         setPadding(0, 0, 0, 0)
     }
 }
+
+/** Widget sayfası yalnız içinde önceden konmuş widget varsa vardır. */
+fun App.hasWidgetPage() = widgetItems.value.any { it.area == Area.PAGE }
+
+fun App.usable(action: Action) = if (action == Action.WIDGETS && !hasWidgetPage()) Action.NONE else action

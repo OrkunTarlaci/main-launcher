@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.ViewSidebar
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -51,7 +50,7 @@ import kotlinx.coroutines.withContext
  */
 class PinActivity : ComponentActivity() {
     private enum class Target(val done: String) {
-        SIDE("Yan panele eklendi"), TOP("Üst panele eklendi"), DOCK("Kenar sütununa eklendi"), HOME("Ana ekrana eklendi"), PAGE("Widget sayfasına eklendi")
+        SIDE("Yan panele eklendi"), TOP("Üst panele eklendi"), DOCK("Kenar sütununa eklendi"), HOME("Ana ekrana eklendi")
     }
 
     private lateinit var request: LauncherApps.PinItemRequest
@@ -89,7 +88,6 @@ class PinActivity : ComponentActivity() {
                     MenuRow(Rounded.KeyboardArrowDown, "Üst panel") { choose(Target.TOP) }
                     if (widget == null || app.widgets.fitsDock(widget)) MenuRow(Rounded.MoreVert, "Kenar sütunu") { choose(Target.DOCK) }
                     MenuRow(Rounded.Home, "Ana ekran") { choose(Target.HOME) }
-                    if (widget != null) MenuRow(Rounded.Widgets, "Widget sayfası") { choose(Target.PAGE) }
                     MenuRow(Rounded.Close, "Vazgeç", Ink.soft) { finish() }
                 }
             }
@@ -172,18 +170,19 @@ class PinActivity : ComponentActivity() {
 
     private fun addWidget() {
         val info = app.widgets.info(id) ?: return abandon()
-        if (!accept(Bundle().apply { putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, id) })) return abandon()
-        val key = widgetKey(id)
-        val done = when (target) {
-            Target.SIDE -> target.also { app.settings.update { it.copy(side = it.side.orEmpty() + key) } }
-            Target.DOCK -> target.also { app.settings.update { it.copy(dock = it.dock.orEmpty() + key) } }
-            else -> when (app.widgets.place(id, info, when (target) { Target.HOME -> Area.HOME; Target.TOP -> Area.TOP; else -> Area.PAGE })) {
-                Area.HOME -> Target.HOME
-                Area.TOP -> Target.TOP
-                Area.PAGE -> Target.PAGE
-            }
+        val free = target == Target.HOME || target == Target.TOP
+        if (free && !app.widgets.place(id, info, if (target == Target.HOME) Area.HOME else Area.TOP)) {
+            fail("Burada bu widget'a yer yok")
+            return abandon()
         }
-        tell(if (done == target) done.done else "Burada yer yok, widget sayfasına eklendi")
+        if (!accept(Bundle().apply { putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, id) })) {
+            app.widgets.remove(id)
+            return finish()
+        }
+        val key = widgetKey(id)
+        if (target == Target.SIDE) app.settings.update { it.copy(side = it.side.orEmpty() + key) }
+        if (target == Target.DOCK) app.settings.update { it.copy(dock = it.dock.orEmpty() + key) }
+        tell(target.done)
         finish()
     }
 

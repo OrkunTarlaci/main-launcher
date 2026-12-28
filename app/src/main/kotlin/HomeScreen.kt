@@ -130,12 +130,12 @@ fun HomeScreen(state: HomeState, perform: (Action) -> Unit, addWidget: (Area) ->
             .onSizeChanged { state.size = it }
             .dragHost(state) { app.drop(state) }
             .homeSwipes(state, { edge ->
-                when (edge) {
+                app.usable(when (edge) {
                     Edge.BOTTOM -> current.swipeUp
                     Edge.TOP -> current.swipeDown
                     Edge.LEFT -> current.swipeRight
                     else -> current.swipeLeft
-                }
+                })
             }, { act(it) }),
     ) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - state.progress }) {
@@ -144,7 +144,7 @@ fun HomeScreen(state: HomeState, perform: (Action) -> Unit, addWidget: (Area) ->
         PanelLayer(state, Panel.LIST, warm) { AppListPanel(state, all, listen) }
         PanelLayer(state, Panel.FAVORITES, warm) { TopPanel(state, byKey) { addWidget(Area.TOP) } }
         PanelLayer(state, Panel.SIDE, warm) { SidePanel(state, byKey, listen) }
-        PanelLayer(state, Panel.WIDGETS, warm) { WidgetPage(state) { addWidget(Area.PAGE) } }
+        PanelLayer(state, Panel.WIDGETS, warm) { WidgetPage(state) }
         if (state.panel == Panel.SEARCH) PanelLayer(state, Panel.SEARCH, true) { SearchPanel(state, all, listen) }
         PopupLayer(state, byKey, addWidget, act)
         DragLayer(state)
